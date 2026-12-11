@@ -1,0 +1,267 @@
+.flow-dock {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.flow-toolbar,
+.flow-legend {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.flow-toolbar {
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.flow-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.flow-tools button {
+  color: var(--muted-foreground);
+}
+
+.flow-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #0d151e;
+  overflow: hidden;
+}
+
+.flow-canvas .react-flow {
+  --xy-background-color: #0d151e;
+}
+
+.flow-legend {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 8px;
+  padding-block: 7px;
+  border-top: 1px solid var(--border);
+}
+
+.flow-legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.flow-legend li > span {
+  width: 11px;
+  border-top: 2px solid var(--wire-color);
+}
+
+.flow-legend li[data-kind='control'] > span,
+.flow-legend li[data-kind='skip'] > span {
+  border-top-style: dashed;
+}
+
+.flow-legend li[data-kind='lateral'] > span,
+.flow-legend li[data-kind='state'] > span {
+  border-top-style: dotted;
+}
+
+.flow-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  border: 1px solid #3b5164;
+  border-radius: 6px;
+  background: #14212e;
+  color: #e3ecf4;
+  text-align: left;
+}
+
+.flow-card[data-expanded='true'] {
+  border-color: #40576b;
+  background: #111d28;
+}
+
+.flow-card[data-expanded='true'] .flow-card-heading {
+  min-height: 27px;
+  flex: none;
+  border-bottom: 1px solid #2c4051;
+}
+
+.flow-card[data-expanded='true']:not(:has(button)) .flow-card-heading {
+  min-height: 21px;
+}
+
+.flow-card[data-kind='column'] {
+  font-family: var(--font-mono);
+  color: #a1b2c4;
+}
+
+.flow-card[data-active='true'] {
+  border-color: #48847e;
+  background: #193238;
+  color: #aaf0e5;
+}
+
+.flow-card[data-trial-preview='true'] {
+  outline: 1px dashed #c6abff;
+  outline-offset: 2px;
+}
+
+.flow-card[data-kind='shell'] {
+  border-top-color: var(--node-accent, #567186);
+  text-align: center;
+}
+
+.flow-card[data-kind='terminal'] {
+  border-style: dashed;
+  background: #152330;
+}
+
+.flow-card[data-hovered='true'] {
+  border-color: #acd5dc;
+}
+
+.flow-card[data-selected='true'] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.flow-card-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: stretch;
+}
+
+.flow-card-label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  text-align: inherit;
+  font: 600 13px/1.15 var(--font-sans);
+}
+
+.flow-card-label > span,
+.flow-card-label > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-card-label small {
+  color: #a1b2c4;
+  font: 10px/1.25 var(--font-sans);
+}
+
+.flow-hover {
+  position: absolute;
+  z-index: 6;
+  left: 9px;
+  bottom: 42px;
+  max-width: calc(100% - 18px);
+}
+
+.flow-card[data-kind='shell'] .flow-card-label small {
+  white-space: normal;
+}
+
+.flow-card[data-kind='column'] .flow-card-label {
+  align-items: center;
+  padding: 0 3px;
+  font: 11px var(--font-mono);
+}
+
+.flow-disclose {
+  display: grid;
+  flex: 0 0 25px;
+  place-items: center;
+  border-left: 1px solid #41546880;
+  border-radius: 0 5px 5px 0;
+  color: var(--muted-foreground);
+}
+
+.flow-card[data-kind='column'] .flow-disclose {
+  flex-basis: 18px;
+}
+
+.flow-disclose svg {
+  width: 12px;
+  height: 12px;
+}
+
+.flow-card button:hover {
+  background: #748caa24;
+  color: var(--foreground);
+}
+
+/* Read-only XYFlow wrappers disable pointer input. Only our controls opt in. */
+.flow-card button {
+  pointer-events: auto;
+}
+
+.flow-card button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.flow-card .react-flow__handle {
+  width: 4px;
+  min-width: 0;
+  height: 4px;
+  min-height: 0;
+  border: 0;
+  background: #7b98ae;
+  pointer-events: none;
+}
+
+.flow-card[data-kind='column'] .react-flow__handle,
+.flow-card[data-expanded='true']:not(:has(button)) .react-flow__handle {
+  opacity: 0;
+}
+
+.flow-message {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.flow-card[data-cue] {
+  border-color: var(--cue-color);
+  background: color-mix(in srgb, var(--cue-color) 9%, #14212e);
+}
+
+.flow-card[data-cue='offset'] {
+  border-style: dashed;
+}
+
+.flow-card[data-selected='true'] {
+  outline: 1px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.flow-pulses {
+  position: absolute;
+  z-index: 4;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
