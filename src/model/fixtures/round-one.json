@@ -1,0 +1,542 @@
+{
+  "schemaVersion": 1,
+  "id": "round-one",
+  "label": "Example graph",
+  "nodes": [
+    {
+      "id": "input",
+      "type": "input",
+      "label": "Input",
+      "inputs": [],
+      "outputShape": ["batch", 28, 28],
+      "params": {
+        "source": "illustrative"
+      },
+      "description": "Supplies an illustrative image to the support selector and bridge.",
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#91b3d7"
+      }
+    },
+    {
+      "id": "selector",
+      "type": "selector",
+      "label": "Support selector",
+      "inputs": ["input"],
+      "outputShape": ["batch", "columns"],
+      "params": {
+        "exampleActive": ["shared-column", "column"]
+      },
+      "description": "The illustrated support includes the shared column and one adaptive column. The reserve stays in the bank.",
+      "visual": {
+        "visualStyle": "custom",
+        "color": "#b39afa",
+        "customComponent": "support-selector"
+      }
+    },
+    {
+      "id": "shared-column",
+      "type": "group",
+      "label": "Shared column",
+      "inputs": [],
+      "outputShape": ["batch", 64],
+      "params": {
+        "role": "shared"
+      },
+      "description": "The shared column is in every support. B, K₁, K₂, and L feed its feature pool.",
+      "children": [
+        "shared-bridge",
+        "shared-microcolumn",
+        "shared-microcolumn-2",
+        "shared-lateral",
+        "shared-pool"
+      ],
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#7fb9d3"
+      }
+    },
+    {
+      "id": "shared-bridge",
+      "type": "bridge",
+      "label": "B · Bridge",
+      "inputs": ["input", "selector"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "shared-column",
+      "description": "Maps support-gated inputs into four shell groups.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#7fa4d4"
+      }
+    },
+    {
+      "id": "shared-microcolumn",
+      "type": "group",
+      "label": "K₁ · First K stage",
+      "inputs": [],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "shared-column",
+      "children": ["shared-kernel"],
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "shared-kernel",
+      "type": "kernel",
+      "label": "First K computation",
+      "inputs": ["shared-bridge"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shells": {
+          "kernel": 8,
+          "tiers": [4, 6, 8]
+        }
+      },
+      "group": "shared-microcolumn",
+      "description": "Receives B. Its separate state link represents a previous latent state.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "shared-microcolumn-2",
+      "type": "group",
+      "label": "K₂ · Second K stage",
+      "inputs": [],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "shared-column",
+      "children": ["shared-kernel-2"],
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "shared-kernel-2",
+      "type": "kernel",
+      "label": "Second K computation",
+      "inputs": ["shared-kernel"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shells": {
+          "kernel": 8,
+          "tiers": [4, 6, 8]
+        }
+      },
+      "group": "shared-microcolumn-2",
+      "description": "Receives K₁. Its output supplies the local L skip and sends lateral messages to other columns.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "shared-lateral",
+      "type": "lateral",
+      "label": "L · Lateral",
+      "inputs": [
+        "shared-bridge",
+        "shared-kernel",
+        "shared-kernel-2",
+        "kernel-2",
+        "reserve-kernel-2"
+      ],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "exampleSkip": "shared-bridge"
+      },
+      "group": "shared-column",
+      "description": "Projects the summed K₂ messages from the other columns, then adds local B, K₁, and K₂ skips.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#77b6ab"
+      }
+    },
+    {
+      "id": "shared-pool",
+      "type": "pool",
+      "label": "Feature pool",
+      "inputs": [
+        "shared-bridge",
+        "shared-kernel",
+        "shared-kernel-2",
+        "shared-lateral"
+      ],
+      "outputShape": ["batch", 64],
+      "params": {
+        "width": 64
+      },
+      "description": "Projects each local B, K₁, K₂, and L output separately, sums, then applies tanh.",
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#7db6d3"
+      },
+      "group": "shared-column"
+    },
+    {
+      "id": "column",
+      "type": "group",
+      "label": "Adaptive column",
+      "inputs": [],
+      "outputShape": ["batch", 64],
+      "params": {
+        "role": "adaptive"
+      },
+      "description": "The adaptive column is selected in this example. B, K₁, K₂, and L feed its feature pool.",
+      "children": ["bridge", "microcolumn", "microcolumn-2", "lateral", "pool"],
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#64dad2"
+      }
+    },
+    {
+      "id": "bridge",
+      "type": "bridge",
+      "label": "B · Bridge",
+      "inputs": ["input", "selector"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "column",
+      "description": "Maps support-gated inputs into four shell groups.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#7fa4d4"
+      }
+    },
+    {
+      "id": "microcolumn",
+      "type": "group",
+      "label": "K₁ · First K stage",
+      "inputs": [],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "column",
+      "children": ["kernel"],
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "kernel",
+      "type": "kernel",
+      "label": "First K computation",
+      "inputs": ["bridge"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shells": {
+          "kernel": 8,
+          "tiers": [4, 6, 8]
+        }
+      },
+      "group": "microcolumn",
+      "description": "Receives B. Its separate state link represents a previous latent state.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "microcolumn-2",
+      "type": "group",
+      "label": "K₂ · Second K stage",
+      "inputs": [],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "column",
+      "children": ["kernel-2"],
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "kernel-2",
+      "type": "kernel",
+      "label": "Second K computation",
+      "inputs": ["kernel"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shells": {
+          "kernel": 8,
+          "tiers": [4, 6, 8]
+        }
+      },
+      "group": "microcolumn-2",
+      "description": "Receives K₁. Its output supplies the local L skip and sends lateral messages to other columns.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "lateral",
+      "type": "lateral",
+      "label": "L · Lateral",
+      "inputs": [
+        "bridge",
+        "kernel",
+        "kernel-2",
+        "shared-kernel-2",
+        "reserve-kernel-2"
+      ],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "exampleSkip": "bridge"
+      },
+      "group": "column",
+      "description": "Projects the summed K₂ messages from the other columns, then adds local B, K₁, and K₂ skips.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#77b6ab"
+      }
+    },
+    {
+      "id": "pool",
+      "type": "pool",
+      "label": "Feature pool",
+      "inputs": ["bridge", "kernel", "kernel-2", "lateral"],
+      "outputShape": ["batch", 64],
+      "params": {
+        "width": 64
+      },
+      "description": "Projects each local B, K₁, K₂, and L output separately, sums, then applies tanh.",
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#7db6d3"
+      },
+      "group": "column"
+    },
+    {
+      "id": "reserve-column",
+      "type": "group",
+      "label": "Reserve column",
+      "inputs": [],
+      "outputShape": ["batch", 64],
+      "params": {
+        "role": "reserve"
+      },
+      "description": "The reserve is outside this support and remains part of the physical bank. B, K₁, K₂, and L feed its feature pool.",
+      "children": [
+        "reserve-bridge",
+        "reserve-microcolumn",
+        "reserve-microcolumn-2",
+        "reserve-lateral",
+        "reserve-pool"
+      ],
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#6a8098"
+      }
+    },
+    {
+      "id": "reserve-bridge",
+      "type": "bridge",
+      "label": "B · Bridge",
+      "inputs": ["input", "selector"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "reserve-column",
+      "description": "Maps support-gated inputs into four shell groups.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#7fa4d4"
+      }
+    },
+    {
+      "id": "reserve-microcolumn",
+      "type": "group",
+      "label": "K₁ · First K stage",
+      "inputs": [],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "reserve-column",
+      "children": ["reserve-kernel"],
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "reserve-kernel",
+      "type": "kernel",
+      "label": "First K computation",
+      "inputs": ["reserve-bridge"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shells": {
+          "kernel": 8,
+          "tiers": [4, 6, 8]
+        }
+      },
+      "group": "reserve-microcolumn",
+      "description": "Receives B. Its separate state link represents a previous latent state.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "reserve-microcolumn-2",
+      "type": "group",
+      "label": "K₂ · Second K stage",
+      "inputs": [],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shellWidths": [8, 4, 6, 8]
+      },
+      "group": "reserve-column",
+      "children": ["reserve-kernel-2"],
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "reserve-kernel-2",
+      "type": "kernel",
+      "label": "Second K computation",
+      "inputs": ["reserve-kernel"],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "shells": {
+          "kernel": 8,
+          "tiers": [4, 6, 8]
+        }
+      },
+      "group": "reserve-microcolumn-2",
+      "description": "Receives K₁. Its output supplies the local L skip and sends lateral messages to other columns.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#6ee0d2"
+      }
+    },
+    {
+      "id": "reserve-lateral",
+      "type": "lateral",
+      "label": "L · Lateral",
+      "inputs": [
+        "reserve-bridge",
+        "reserve-kernel",
+        "reserve-kernel-2",
+        "shared-kernel-2",
+        "kernel-2"
+      ],
+      "outputShape": ["batch", "tokens", 26],
+      "params": {
+        "exampleSkip": "reserve-bridge"
+      },
+      "group": "reserve-column",
+      "description": "Projects the summed K₂ messages from the other columns, then adds local B, K₁, and K₂ skips.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#77b6ab"
+      }
+    },
+    {
+      "id": "reserve-pool",
+      "type": "pool",
+      "label": "Feature pool",
+      "inputs": [
+        "reserve-bridge",
+        "reserve-kernel",
+        "reserve-kernel-2",
+        "reserve-lateral"
+      ],
+      "outputShape": ["batch", 64],
+      "params": {
+        "width": 64
+      },
+      "description": "Projects each local B, K₁, K₂, and L output separately, sums, then applies tanh.",
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#7db6d3"
+      },
+      "group": "reserve-column"
+    },
+    {
+      "id": "composer",
+      "type": "composer",
+      "label": "Composer",
+      "inputs": ["shared-pool", "pool"],
+      "outputShape": ["batch", "classes"],
+      "params": {
+        "correctionScale": 0.42
+      },
+      "description": "Receives the feature vectors from the two columns in this example support.",
+      "visual": {
+        "visualStyle": "slab",
+        "color": "#b39afa"
+      }
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "label": "Output",
+      "inputs": ["composer"],
+      "outputShape": ["batch", "classes"],
+      "params": {
+        "activation": "softmax"
+      },
+      "description": "Returns example class probabilities.",
+      "visual": {
+        "visualStyle": "grid",
+        "color": "#f3bb86"
+      }
+    }
+  ],
+  "stateLinks": [
+    {
+      "from": "shared-kernel",
+      "to": "shared-kernel",
+      "label": "Previous latent state"
+    },
+    {
+      "from": "shared-kernel-2",
+      "to": "shared-kernel-2",
+      "label": "Previous latent state"
+    },
+    {
+      "from": "kernel",
+      "to": "kernel",
+      "label": "Previous latent state"
+    },
+    {
+      "from": "kernel-2",
+      "to": "kernel-2",
+      "label": "Previous latent state"
+    },
+    {
+      "from": "reserve-kernel",
+      "to": "reserve-kernel",
+      "label": "Previous latent state"
+    },
+    {
+      "from": "reserve-kernel-2",
+      "to": "reserve-kernel-2",
+      "label": "Previous latent state"
+    }
+  ]
+}
