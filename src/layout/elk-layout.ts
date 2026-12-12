@@ -1,7 +1,7 @@
 import type { ElkNode, ElkPoint } from 'elkjs/lib/elk.bundled.js'
 import { layoutEngine } from './engine.ts'
 import { physicalColumns } from '../model/column-bank.ts'
-import { inputKey } from '../model/dependencies.ts'
+import { inputKey, stateKey } from '../model/dependencies.ts'
 import type { Graph, GraphNode } from '../model/graph-schema.ts'
 import { microcolumnKind } from '../model/microcolumn.ts'
 import type { View } from '../store/workspace-store.ts'
@@ -58,8 +58,8 @@ export function toElkGraph(projection: Projection, view: View): ElkNode {
       'elk.algorithm': 'layered',
       'elk.direction': network ? 'RIGHT' : 'UP',
       'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.spacing.nodeNode': network ? '28' : '34',
-      'elk.layered.spacing.nodeNodeBetweenLayers': network ? '49' : '32',
+      'elk.spacing.nodeNode': network ? '75' : '68',
+      'elk.layered.spacing.nodeNodeBetweenLayers': network ? '65' : '43',
       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     },
     children: projection.nodes.map(({ node, width, depth }) => ({
@@ -114,7 +114,7 @@ function addBank(
   const left = bankX - bank.width / 2
   const right = bankX + bank.width / 2
   const rowPitch = (bank.depth - 0.42) / rows.length
-  const columnPitch = (bank.width - 1) / 5
+  const columnPitch = (bank.width - 0.58) / 5
   const columnsById = new Map<string, SceneBlock>()
 
   rows.forEach((row, rowIndex) => {
@@ -123,7 +123,12 @@ function addBank(
       scene.labels.push({
         id: row.label,
         label: row.label,
-        point: [left + 0.45, 0.12, z],
+        point:
+          row.columns === reserves
+            ? [bankX, 2.3, z - 0.8]
+            : row.columns === shared
+              ? [bankX, 0.16, z + 1.34]
+              : [bankX - 2.4 * columnPitch, 0.2, z + 1.35],
       })
     row.columns.forEach(({ id }, index) => {
       const node = modelNodes.get(id)
@@ -131,8 +136,12 @@ function addBank(
       const block: SceneBlock = {
         node,
         label: node.label.replace('Column ', 'C'),
-        position: [left + 1 + (index + 0.45) * columnPitch, 0, z],
-        size: [columnPitch * 0.62, 1.13, rowPitch * 0.58],
+        position: [
+          bankX + (index - (row.columns.length - 1) / 2) * columnPitch,
+          0,
+          z,
+        ],
+        size: [columnPitch * 0.7, 1.7, rowPitch * 0.59],
         kind: 'tower',
       }
       scene.blocks.push(block)
@@ -168,6 +177,7 @@ function addBank(
       kind: 'data',
     },
     { id: 'bank>composer:data', side: 'out', lane: 0.35, kind: 'data' },
+    { id: 'bank>active-features:data', side: 'out', lane: 0.26, kind: 'data' },
   ] as const
   for (const route of routes) {
     const parent = projectedEdges.find(({ id }) => id === route.id)
@@ -178,7 +188,7 @@ function addBank(
     for (const block of columnsById.values()) {
       const [x, , z] = block.position
       const endpoint = x + ((route.side === 'in' ? -1 : 1) * block.size[0]) / 2
-      const cableZ = z + (route.side === 'in' ? 0.35 : -0.32)
+      const cableZ = z + (route.side === 'in' ? 0.6 : -0.6)
       const points: Point[] = [
         point,
         [rail, route.lane, point[2]],
@@ -190,6 +200,7 @@ function addBank(
       scene.links.push({
         id: `${route.id}/${block.node.id}`,
         kind: route.kind,
+        trainingOnly: parent.trainingOnly,
         points,
         columnId: block.node.id,
         inputIds: parent.inputIds?.filter((key) =>
@@ -213,15 +224,63 @@ function addBank(
         id: `${source}>${node.id}:${index}`,
         kind: 'lateral',
         points: [
-          [x1, 1.14, z1],
-          [x1, 1.35, z1],
-          [x2, 1.35, z2],
-          [x2, 1.14, z2],
+          [x1, 1.71, z1],
+          [x1, 1.99, z1],
+          [x2, 1.99, z2],
+          [x2, 1.71, z2],
         ],
         lateralColumns: [from, to],
         nodeIds: [from, to],
         inputIds: [inputKey(node.id, index)],
       })
+    })
+  }
+}
+
+// Feedback runs against execution order. Lay these paths over the fixed bank
+// so recording a support or reading a certificate cannot move any columns.
+function addTrainingFeedback(graph: Graph, scene: SceneLayout) {
+  const bank = scene.bank
+  if (!bank) return
+  const teacher = scene.blocks.find(({ node }) => node.id === 'teacher')
+  const router = scene.blocks.find(({ node }) => node.id === 'router')
+  const mask = scene.blocks.find(({ node }) => node.id === 'support-mask')
+  const evidence: string[] = []
+  graph.stateLinks?.forEach(({ from, to }, index) => {
+    if (to === 'teacher/screen' && from.endsWith('/certificate'))
+      evidence.push(stateKey(index))
+    if (from === 'support-mask' && to === 'saved-supports' && mask && router) {
+      const [x, , z] = mask.position
+      const [rx, , rz] = router.position
+      scene.links.push({
+        id: 'support-mask>router:state',
+        kind: 'state',
+        trainingOnly: true,
+        nodeIds: ['support-mask', 'router'],
+        inputIds: [stateKey(index)],
+        points: [
+          [x, 0.45, z],
+          [x, 1, z],
+          [rx, 1, rz],
+          [rx, 0.45, rz],
+        ],
+      })
+    }
+  })
+  if (teacher && evidence.length) {
+    const [x, , z] = teacher.position
+    const edge = bank.position[0] - bank.width / 2
+    scene.links.push({
+      id: 'bank>teacher:state',
+      kind: 'state',
+      trainingOnly: true,
+      nodeIds: ['bank', 'teacher'],
+      inputIds: evidence,
+      points: [
+        [edge, 0.35, bank.depth / 2 - 0.35],
+        [edge, 0.35, z],
+        [x + teacher.size[0] / 2, 0.35, z],
+      ],
     })
   }
 }
@@ -286,7 +345,7 @@ async function buildSceneLayout(
   const network = view.kind === 'network'
   const scene: SceneLayout = { blocks: [], links: [], labels: [] }
   const convert = ({ x, y }: ElkPoint, level: number): Point => {
-    const horizontal = (x - midX) / worldScale
+    const horizontal = ((x - midX) / worldScale) * (network ? 1 : 1.14)
     const vertical = (y - midY) / worldScale
     return network
       ? [horizontal, level, vertical]
@@ -312,7 +371,7 @@ async function buildSceneLayout(
       }
       continue
     }
-    const height = network ? 0.34 : depth / worldScale
+    const height = network ? 0.46 : depth / worldScale
     scene.blocks.push({
       node: entry.node,
       label: entry.label,
@@ -326,6 +385,32 @@ async function buildSceneLayout(
     })
   }
 
+  // Keep the two readout branches and the decision path on their own depth
+  // lanes. ELK supplies execution order and horizontal spacing.
+  const lanes: Record<string, number> = {
+    image: 0,
+    tokens: -2.05,
+    router: 1.35,
+    'support-mask': 2.15,
+    teacher: 3.95,
+    composer: 1.65,
+    'base-logits': -0.85,
+    'combined-logits': 0.15,
+    output: 0.15,
+    'active-features': -3.05,
+    'hier-mid': -4.12,
+    'hier-global': -2.42,
+  }
+  const centers = new Map<string, Point>()
+  if (scene.bank) {
+    const [bx] = scene.bank.position
+    scene.bank.position = [bx, 0, 0]
+    centers.set('bank', scene.bank.position)
+    for (const block of scene.blocks) {
+      block.position[2] = lanes[block.node.id] ?? block.position[2]
+      centers.set(block.node.id, block.position)
+    }
+  }
   for (const route of positioned.edges ?? []) {
     const edge = edges.get(route.id)
     if (!edge) continue
@@ -333,11 +418,34 @@ async function buildSceneLayout(
       throw new Error(`ELK did not route "${route.id}"`)
     for (const [index, section] of route.sections.entries()) {
       const level = network ? laneHeight[edge.kind] : 0
-      const points = [
+      let points = [
         section.startPoint,
         ...(section.bendPoints ?? []),
         section.endPoint,
       ].map((point) => convert(point, level))
+      if (network && scene.bank) {
+        const source = centers.get(edge.from)
+        const target = centers.get(edge.to)
+        if (source && target) {
+          const start = points[0][0]
+          const end = points[points.length - 1][0]
+          const startZ = edge.from === 'bank' ? target[2] : source[2]
+          const endZ = edge.to === 'bank' ? source[2] : target[2]
+          const rail = start + (end - start) * 0.45
+          points =
+            startZ === endZ
+              ? [
+                  [start, level, startZ],
+                  [end, level, endZ],
+                ]
+              : [
+                  [start, level, startZ],
+                  [rail, level, startZ],
+                  [rail, level, endZ],
+                  [end, level, endZ],
+                ]
+        }
+      }
       if (
         points.some((point) =>
           point.some((coordinate) => !Number.isFinite(coordinate)),
@@ -356,7 +464,10 @@ async function buildSceneLayout(
     }
   }
 
-  if (scene.bank) addBank(graph, scene.bank, scene)
+  if (scene.bank) {
+    addBank(graph, scene.bank, scene)
+    addTrainingFeedback(graph, scene)
+  }
   if (!network) addColumnState(graph, scene)
   return scene
 }

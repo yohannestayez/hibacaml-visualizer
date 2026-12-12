@@ -77,7 +77,7 @@ export const phiKeys = [
   'Outer prune quantile',
   'Middle prune quantile',
   'Promotion margin',
-  'Demotion threshold',
+  'Demotion eligibility threshold',
 ] as const
 export const settings = [
   { id: 'base', label: 'Baseline', values: [0.18, 0.08, 0.08, 0.02] },
@@ -131,7 +131,7 @@ export const rolloutRows = candidates.flatMap((candidate) =>
       objective,
       shellPenalty,
       phiPenalty,
-      firstUpdate: candidate.id,
+      firstUpdate: `trial:${candidate.support.join(',')}:batch-1`,
       trajectory: `${candidate.id}:${trajectory}`,
       score: rolloutScore(objective, shellPenalty, phiPenalty),
     }
@@ -191,3 +191,53 @@ export const boundaryChoice =
   ]
 
 export const localAudit = { before: 0.71, after: 0.65, margin: 0.03 }
+
+type AuditScore = { boundary: number; shell: number }
+type ExchangeCandidate = AuditScore & { slot: number; specificity: number }
+
+// Compare before rounding for display. Suppress subtraction noise at a tie.
+export function auditExchanges(
+  baseline: AuditScore,
+  candidates: readonly ExchangeCandidate[],
+  eligibility: number,
+  margin: number,
+) {
+  const total = (score: AuditScore) => score.boundary + score.shell
+  const base = total(baseline)
+  const rows = candidates
+    .filter((candidate) => candidate.specificity > eligibility)
+    .map((candidate) => {
+      const cost = total(candidate)
+      const gain = base - cost
+      const tolerance =
+        Number.EPSILON * (Math.abs(base) + Math.abs(cost) + Math.abs(margin))
+      return {
+        ...candidate,
+        baseline: base,
+        candidate: cost,
+        gain: Math.abs(gain - margin) <= tolerance ? margin : gain,
+        margin,
+        eligibility,
+      }
+    })
+  const best = rows.reduce<(typeof rows)[number] | undefined>(
+    (leader, row) => (!leader || row.gain > leader.gain ? row : leader),
+    undefined,
+  )
+  return rows.map((row) => ({
+    ...row,
+    accepted: row === best && row.gain > margin,
+  }))
+}
+
+export type ExchangeAudit = ReturnType<typeof auditExchanges>[number]
+
+export const exchangeAudits = auditExchanges(
+  { boundary: 0.62, shell: 0.03 },
+  [
+    { slot: 1, specificity: 0.042, boundary: 0.619, shell: 0.028 },
+    { slot: 0, specificity: 0.038, boundary: 0.614, shell: 0.024 },
+  ],
+  rolloutWinner.phi.values[3],
+  0.005,
+)

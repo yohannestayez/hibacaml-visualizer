@@ -179,7 +179,7 @@ export function inferenceStops(context: Context): StopDefinition[] {
       caption: `Inside ${columnLabel}, B maps gated tokens into the column’s feature space. K₁ and K₂ process those features in succession, and the final K stage supplies messages to the rest of the bank.`,
       watch: 'Follow one signal from B through both K stages.',
       details:
-        'B is the bridge from the token representation into the shell representation. K₁ reads B, and K₂ reads K₁. The K stages can use a recurrent contribution from the latent state of their own shells during settling.',
+        'B is the bridge from the token representation into the shell representation. K₁ reads B, and K₂ reads K₁. K₁ and K₂ describe depth. Each stage also has a separate recurrent matrix for each shell, used during predictive-coding settling within a sample.',
       cues: [
         inf(
           'B through K₂',
@@ -216,9 +216,9 @@ export function inferenceStops(context: Context): StopDefinition[] {
       caption:
         'A neuron produces one feature value per token. Its incoming weights mix the input features, its bias shifts the result, and a learned gate scales the activated output.',
       watch:
-        'Pick an incoming weight, then open Recurrent to see the connections from the shell’s prior state.',
+        'Pick an incoming weight, then open Recurrent to inspect this shell’s feedback weights.',
       details: [
-        'A K neuron also receives a weighted contribution from the latent state of its own shell during settling. The forward output is ',
+        'Each sample starts with zero K latent state. The recurrent term is zero in this feedforward pass. During predictive-coding settling, a shell can read its own updated state. The output is ',
         { text: 'q × tanh(a)', tex: 'q\\,\\tanh(a)' },
         ', where ',
         { text: 'a', tex: 'a' },
@@ -234,7 +234,7 @@ export function inferenceStops(context: Context): StopDefinition[] {
       watch:
         'Compare the input-driven signals with the quieter paths for possible offsets.',
       details:
-        'Outside-support sources receive zero tokens. Internal biases or saved state can still give them an input-independent lateral output. Their direct readouts are masked, while their lateral edges still reach the receiving column.',
+        'Outside-support sources receive zero tokens. Learned biases can still give them an input-independent lateral output. Their direct readouts are masked, while their lateral edges still reach the receiving column.',
       cues: [inf('Lateral messages', network(columnId), 'lateral')],
     },
     {
@@ -307,11 +307,11 @@ export function inferenceStops(context: Context): StopDefinition[] {
       chapter: 'column',
       title: 'Make a prediction',
       caption:
-        'The base readout averages the selected columns’ class scores. The composer weights their pooled features to predict a correction. The final softmax turns the combined scores into probabilities.',
+        'The base readout averages the selected columns’ class scores. The composer weights their pooled features to predict a correction. Add the scaled correction to the base scores, then apply softmax to obtain probabilities.',
       watch:
         'Follow both readout paths until they meet at the combined logits.',
       details:
-        'The support mask decides which columns can take part. Composer weights decide how strongly their pooled features affect the correction. A selected column can contribute to the base readout even when the composer gives it little correction weight.',
+        'The support mask selects participating columns, and precision gates scale individual neuron activations. Composer attention uses at most k eligible columns, even with tied scores. A supported column with zero attention still contributes to the base readout.',
       cues: [
         inf(
           'Base readout and correction',
@@ -390,7 +390,7 @@ export function trainingStops(
       details: [
         'The shell settings are written ',
         { text: 'φ', tex: '\\phi' },
-        '. They cover outer and middle pruning thresholds, the inward-promotion margin, and the minimum gain used to propose an outward exchange. The small matrix makes the illustrated search easy to compare.',
+        '. They cover outer and middle pruning thresholds, the inward-promotion margin, and the specificity threshold for proposing an outward exchange. The small matrix makes the illustrated search easy to compare.',
       ],
       cues: [
         main('Shortlist and shell settings', teacher('shortlist'), 'shortlist'),
@@ -401,11 +401,11 @@ export function trainingStops(
       chapter: 'teacher',
       title: 'Run one rollout',
       caption:
-        'The teacher forks a disposable trainer and assigns it a candidate support. It runs fit batches, applies the trial shell setting, and checks validation on the resulting trial state.',
+        'The teacher tests how each support learns on a disposable copy. Settings for the same support share the first optimizer update. They can diverge when the shell editor runs afterward.',
       watch:
         'Compare the Trial copy label with the live support status as trial writes appear.',
       details:
-        'The guide opens the provisional winner’s replay. A trial tests how learning under this support and shell setting affects both the new task and old tasks. The displayed trial writes belong to the copy.',
+        'The first update depends on the candidate support, parent checkpoint and fit batch. Shell settings first enter at the edit. A different promotion margin can change which features move inward, affecting later updates and validation on new and earlier tasks. Trial weights stay on the copy.',
       cues: [
         detail(
           'Fork, train, edit, and score',
@@ -424,7 +424,7 @@ export function trainingStops(
       watch:
         'Read the separate contributions to the provisional winner’s objective in the Inspector.',
       details:
-        'Two score rows can reuse one trajectory if their settings drive the same trial computations. For example, the illustrative baseline and demotion-threshold options keep separate setting penalties while sharing the same trajectory. A support’s first update can also be shared across settings.',
+        'Two score rows can reuse one trajectory if their settings drive the same trial computations. For example, the illustrative baseline and demotion-threshold options keep separate setting penalties while sharing the same trajectory. Every setting for one support starts with the same first update. The demotion threshold only affects separate audits.',
       cues: [
         detail(
           'Post-rollout validation',
@@ -454,11 +454,11 @@ export function trainingStops(
       chapter: 'training',
       title: 'From prediction to gradient',
       caption:
-        'The first live batch runs forward under the committed support. Prediction and auxiliary losses compare outputs with their targets, then gradients travel backward through the computations.',
+        'The teacher’s committed mask guides the batch. The mid and global heads read the same mean feature vector in parallel. Their losses and the main prediction loss send gradients back through the graph.',
       watch:
         'Follow the forward signals toward the prediction and the dashed gradients back through the graph.',
       details:
-        'The auxiliary heads guide the pooled representations at different levels of detail. The gradients describe which parameters would lower the losses. The update rules decide what can actually be written.',
+        'The objective combines task loss, mid-level and global losses, their agreement penalty, and composer regularization. Agreement compares the mean mid-level prediction with the global distribution. Both heads learn during the optimizer step.',
       cues: [
         main(
           'Forward pass, losses, and gradients',
@@ -561,9 +561,9 @@ export function trainingStops(
       caption:
         'The teacher tests replacing Column 09 with Column 12. After the penalized gain clears the margin, the new support drives the next epoch’s forward pass and eligibility for later writes.',
       watch:
-        'Compare the candidate with the committed support, then see Column 12 receive tokens in epoch three.',
+        'Follow the replayed commitment from 04 · 09 · 17 to 04 · 12 · 17, then see Column 12 receive tokens.',
       details:
-        'The audit compares neighboring supports with the shell settings held fixed. Its commitment changes the mask for subsequent batches. The newly eligible column’s projection coefficients change only when a later update is applied.',
+        'The proposed support keeps 04 and 17 while replacing 09 with 12. Commitment changes eligibility immediately. The weights of 09 and 12 stay fixed at the swap. The next applied update can change 12 while 09 is held fixed.',
       cues: [
         detail(
           'Audit and commit the swap',
@@ -579,11 +579,11 @@ export function trainingStops(
       chapter: 'training',
       title: 'Audit an outward exchange and refresh the certificate',
       caption:
-        'A trial can propose moving a feature outward. An exchange that exceeds the old-task tolerance stays on the trial copy. An accepted exchange reaches the live trainer, followed by a certificate refresh.',
+        'Specificity qualifies a neuron for an outward trial. The teacher scores eligible exchanges on separate copies. Only the best gain strictly above the acceptance margin is installed before the certificate refresh.',
       watch:
-        'Compare the rejected and accepted outcomes, then check the new certificate revision.',
+        'Compare the rejected and accepted gains with the margin, then check the certificate revision.',
       details:
-        'Eligibility creates a candidate exchange. An audit evaluates the candidate before installation. The following refresh summarizes the post-edit shell observations so later decisions can use the updated state.',
+        'Subtract the candidate’s boundary objective and shell penalty from the same total at baseline. A gain equal to the margin leaves the live trainer unchanged. The winning pair exchanges incoming weights, biases and log precisions. Recurrent matrices and pool projections keep their positions.',
       cues: [
         detail(
           'Outward exchange audit',
@@ -658,7 +658,7 @@ export function trainingStops(
       watch:
         'See the winning support light up in the same physical bank you visited at the start.',
       details:
-        'The lookup reads the prototype catalogue built in the preceding chapter. It uses the input to compare saved supports. The teacher’s rollout search determined which support could be saved in the first place.',
+        'The teacher chose the training support and later audited its revision. The Router now compares the new input with prototypes stored under the frozen support. It can select a saved support without running another teacher search.',
       cues: [
         detail(
           'Compare distances and select',

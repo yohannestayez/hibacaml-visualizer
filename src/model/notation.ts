@@ -102,3 +102,30 @@ const recurrentShellProjection: MathValue = {
 export function shellEquation(recurrent: boolean) {
   return recurrent ? recurrentShellProjection : shellProjection
 }
+
+export const algorithmEquations = {
+  base: {
+    tex: String.raw`\ell_{\rm base}=\frac{1}{|S|}\sum_i m_i\,\ell_i`,
+    text: 'Base scores = sum of masked column logits divided by the active support size',
+  },
+  correction: {
+    tex: String.raw`c=\left(\sum_i\alpha_i m_i f_i\right)W_c+b_c`,
+    text: 'Correction = sum of attention-weighted, masked features projected by W_c plus bias b_c',
+  },
+  probabilities: {
+    tex: String.raw`p(y\mid x)=\operatorname{softmax}(\ell_{\rm base}+\lambda c)`,
+    text: 'Class probabilities = softmax of base scores plus λ times the correction',
+  },
+  rollout: {
+    tex: String.raw`\begin{aligned}J_{\rm rollout}(S,\phi)&=J_{\rm boundary}(S,\phi)\\&+\Omega_{\rm shell}\\&+\lambda_\phi \lVert\phi-\phi_0\rVert_1\end{aligned}`,
+    text: 'Rollout score = post-trial boundary objective + shell penalty + λφ times the L1 distance from baseline settings',
+  },
+  loss: {
+    tex: String.raw`\begin{aligned}\mathcal L&=\mathcal L_{\rm task}+\lambda_m\mathcal L_{\rm mid}\\&+\lambda_g\mathcal L_{\rm global}\\&+\lambda_a\mathcal L_{\rm agreement}\\&+\mathcal L_{\rm composer}\end{aligned}`,
+    text: 'Loss = task loss + weighted mid, global and agreement losses + composer regularization',
+  },
+  exchange: {
+    tex: String.raw`\begin{aligned}F_{\rm base}&=J(S;\theta)+\Omega(S;\theta)\\F_{\rm candidate}&=J(S;\theta')+\Omega(S;\theta')\\G&=F_{\rm base}-F_{\rm candidate}\\\text{Accept best}&\iff G>\delta_{\rm demotion}\end{aligned}`,
+    text: 'Each objective adds boundary loss and the shell penalty. Accept the best eligible pair if its gain over baseline exceeds the demotion margin.',
+  },
+} satisfies Record<string, MathValue>

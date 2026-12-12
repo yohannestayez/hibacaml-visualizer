@@ -586,6 +586,11 @@ export function makeTwentyColumnGraph(profile: Profile): Graph {
         to: 'prototype-bank',
         label: 'Acquire prototypes on current-task fit data',
       },
+      {
+        from: 'router-image',
+        to: 'prototype-bank',
+        label: 'Fit centroids from encoded fit samples',
+      },
     ],
   })
 }

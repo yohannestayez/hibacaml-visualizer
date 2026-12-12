@@ -1,3 +1,4 @@
+import { trainingPhases, type ControlPath } from './signals.ts'
 import { architectureEdges } from '../../model/dependencies.ts'
 import type { Graph } from '../../model/graph-schema.ts'
 import type { ShellId } from '../../model/microcolumn.ts'
@@ -5,7 +6,6 @@ import {
   compileInference,
   type Inference,
   type Phase,
-  type Signal,
   type Tone,
 } from '../inference.ts'
 import {
@@ -20,6 +20,8 @@ import {
   boundaryChoice,
   candidates,
   committedSupport,
+  exchangeAudits,
+  type ExchangeAudit,
   finalSupport,
   reselection,
   rolloutRows,
@@ -42,6 +44,7 @@ export type Edit = {
   nodeId: string
   shell: ShellId
   partner?: ShellId
+  slot?: number
   fields: readonly string[]
   before: string
   after: string
@@ -52,7 +55,7 @@ export type WeightChange =
   | { kind: 'update'; step: string; columns: ReadonlySet<string> }
   | { kind: 'shell-edit'; edit: Edit }
 
-export type SceneTarget = { nodeId: string; shell?: ShellId }
+export type SceneTarget = { nodeId: string; shell?: ShellId; slot?: number }
 
 type Visual = 'nodes' | 'forward' | 'gradient' | 'update'
 
@@ -71,6 +74,7 @@ export type TrainingEvent = {
   seconds: number
   nodes: readonly string[]
   visual?: Visual
+  controlPath?: ControlPath
   weightStep?: string
   tone?: Tone
   epoch?: number
@@ -79,6 +83,7 @@ export type TrainingEvent = {
   detail?: string
   preview?: Support
   edit?: Edit
+  audit?: ExchangeAudit
   cluster?: ClusterStep
   effect?: Effect
 }
@@ -99,6 +104,7 @@ export type TrainingFrame = {
   start: number
   phases: readonly Phase[]
   illustration: Inference
+  trialSupport?: Support
   preview: ReadonlySet<string> | null
   weightChange: WeightChange | null
 }
@@ -185,8 +191,9 @@ const promotion: Edit = {
   partner: 'tier1',
   fields: ['Incoming weight columns', 'Biases', 'Log precisions'],
   before:
-    'The tier-2 neuron’s score exceeds its tier-1 partner by the promotion margin.',
-  after: 'Exchange the selected feedforward parameter slices.',
+    'Compare a tier-2 neuron’s score with its tier-1 partner and the required promotion margin.',
+  after:
+    'The gain clears the promotion margin. Exchange the selected feedforward parameter slices.',
   scope:
     'K recurrent weights, downstream weights, and optimizer moments keep their physical positions.',
 }
@@ -199,9 +206,9 @@ const demotion: Edit = {
   fields: ['Incoming weight columns', 'Biases', 'Log precisions'],
   before: 'A specific kernel feature is eligible for an outward trial.',
   after:
-    'The accepted kernel/tier-1 pair exchanges feedforward slices on the live trainer.',
+    'Exchange the incoming weight columns, biases, and log precisions of the kernel and tier-1 partners.',
   scope:
-    'Eligibility proposes an exchange. A separate trial and validation determine acceptance.',
+    'The column support, recurrent matrices and downstream pool projections stay fixed during the exchange.',
 }
 
 function beat(
@@ -242,11 +249,12 @@ function editBeat(
 
 function batchSteps(
   prefix: string,
-  chapter: Chapter,
-  epoch?: number,
-  batch?: number,
+  source: { epoch: number; batch: number } | { firstUpdate: string },
 ): TrainingEvent[] {
-  const qualifier = chapter === 'teacher' ? 'Trial copy' : 'Live trainer'
+  const trial = 'firstUpdate' in source
+  const chapter = trial ? 'teacher' : 'epochs'
+  const epoch = trial ? undefined : source.epoch
+  const qualifier = trial ? 'Trial copy' : 'Live trainer'
   const e = (
     id: string,
     label: string,
@@ -262,12 +270,11 @@ function batchSteps(
       nodes,
       {
         visual,
+        controlPath: id === 'mask' || id === 'update-mask' ? 'mask' : undefined,
         weightStep:
-          visual === 'update' && chapter === 'epochs'
-            ? `epoch-${epoch}:write`
-            : undefined,
+          visual === 'update' && trial ? source.firstUpdate : undefined,
         epoch,
-        batch,
+        batch: trial ? 1 : source.batch,
         seconds: 1.5,
         detail:
           chapter === 'epochs'
@@ -282,7 +289,7 @@ function batchSteps(
       ...e(
         'forward',
         'Forward pass',
-        'Run the forward graph under the selected support.',
+        'Use the assigned mask to process tokens. The mean of active features feeds both auxiliary heads in parallel with the classifier.',
         'forward',
       ),
       seconds: 4,
@@ -290,9 +297,9 @@ function batchSteps(
     e(
       'loss',
       'Calculate losses',
-      'Compare the prediction and auxiliary heads with targets. Add the composer and hierarchy agreement terms.',
+      'Score the main prediction and both auxiliary heads against their targets. Compare the mean mid-level prediction with the global prediction and add the composer penalty.',
       'nodes',
-      ['output', 'hier-mid', 'hier-global'],
+      ['output', 'hier-mid', 'hier-global', 'attention'],
     ),
     e(
       'gradient',
@@ -331,15 +338,15 @@ function batchSteps(
     e(
       'write',
       'Apply parameter update',
-      'Apply permitted changes to the current parameter state.',
+      'Update the eligible columns, composer and both hierarchy heads. The two heads share a feature input and learn their own projections.',
       'update',
     ),
   ]
 }
 
-const epochOne = batchSteps('epoch-1', 'epochs', 1, 1)
-const epochTwo = batchSteps('epoch-2', 'epochs', 2, 2)
-const epochThree = batchSteps('epoch-3', 'epochs', 3, 1)
+const epochOne = batchSteps('epoch-1', { epoch: 1, batch: 1 })
+const epochTwo = batchSteps('epoch-2', { epoch: 2, batch: 2 })
+const epochThree = batchSteps('epoch-3', { epoch: 3, batch: 1 })
 const epochs: TrainingEvent[] = [
   beat(
     'epoch-1',
@@ -357,14 +364,20 @@ const epochs: TrainingEvent[] = [
     'Refresh certificates',
     'Summarize internal observations after shell edits. The next operation can read the refreshed state.',
     ['col-04/certificate'],
-    { epoch: 1, batch: 1, tone: 'saved', effect: { kind: 'certificate' } },
+    {
+      epoch: 1,
+      batch: 1,
+      tone: 'saved',
+      controlPath: 'refresh',
+      effect: { kind: 'certificate' },
+    },
   ),
   beat(
     'validate-1',
     'epochs',
     'Validate epoch 1',
     'Evaluate the epoch checkpoint under its supplied support.',
-    ['output', 'hier-mid'],
+    ['output', 'hier-mid', 'hier-global'],
     { epoch: 1 },
   ),
   beat(
@@ -384,13 +397,19 @@ const epochs: TrainingEvent[] = [
     'Refresh after shell edits',
     'Update certificates after the shell controller runs.',
     ['col-04/certificate'],
-    { epoch: 2, batch: 2, tone: 'saved', effect: { kind: 'certificate' } },
+    {
+      epoch: 2,
+      batch: 2,
+      tone: 'saved',
+      controlPath: 'refresh',
+      effect: { kind: 'certificate' },
+    },
   ),
   beat(
     'swap-preview',
     'epochs',
     'Audit a one-column swap',
-    'Compare the current support with replacing Column 09 by Column 12 on the audit bundle. Keep the same shell settings.',
+    'Test Column 12 in place of Column 09 on the audit bundle. The current support and its weights remain in use during the comparison.',
     ['teacher', 'bank'],
     { epoch: 2, batch: 2, preview: finalSupport, detail: 'support-audit' },
   ),
@@ -399,11 +418,11 @@ const epochs: TrainingEvent[] = [
     'epochs',
     'Commit 09 → 12',
     'The penalized gain clears the margin. Subsequent live batches use Column 12 in place of Column 09.',
-    ['support-mask', 'bank', 'col-09', 'col-12'],
+    ['teacher/commit', 'support-mask', 'bank', 'col-09', 'col-12'],
     {
       epoch: 2,
       batch: 2,
-      tone: 'write',
+      controlPath: 'teacher',
       effect: { kind: 'commit', support: finalSupport },
       detail: 'support-audit',
     },
@@ -431,12 +450,11 @@ const epochs: TrainingEvent[] = [
     },
   ),
   { ...epochThree.at(-1)!, label: 'Apply epoch 3 parameter update' },
-  editBeat('demote-test', demotion, 3, 2, false),
   beat(
-    'demote-reject',
+    'demote-test',
     'epochs',
-    'Reject one outward trial',
-    'An outward exchange on an audit copy exceeds the old-task tolerance. Its changes stay on the copy.',
+    'Preview an outward exchange',
+    'Select a specific kernel neuron and its tier-1 partner. Each eligible pair is exchanged on its own copy of the same checkpoint and scored on the audit bundle.',
     ['teacher', demotion.nodeId],
     {
       epoch: 3,
@@ -446,14 +464,32 @@ const epochs: TrainingEvent[] = [
       target: demotion,
     },
   ),
-  { ...editBeat('demote-commit', demotion, 3, 2), detail: 'demotion-audit' },
+  ...exchangeAudits.map((audit) => {
+    const edit = { ...demotion, slot: audit.slot }
+    const id = audit.accepted ? 'demote-commit' : 'demote-reject'
+    return {
+      ...editBeat(id, edit, 3, 2, audit.accepted),
+      audit,
+      label: audit.accepted ? demotion.label : 'Reject one outward trial',
+      caption: audit.accepted
+        ? 'The best eligible pair improves the audited objective by more than the margin. Install its exchange on the live trainer.'
+        : 'This pair falls short of the required gain. Discard its trial copy and keep the baseline parameters.',
+      detail: 'demotion-audit',
+    }
+  }),
   beat(
     'cert-3',
     'epochs',
     'Refresh after the audit',
     'Install the next certificate revision after the accepted shell change.',
     ['col-04/certificate'],
-    { epoch: 3, batch: 2, tone: 'saved', effect: { kind: 'certificate' } },
+    {
+      epoch: 3,
+      batch: 2,
+      tone: 'saved',
+      controlPath: 'refresh',
+      effect: { kind: 'certificate' },
+    },
   ),
   beat(
     'validate-3',
@@ -479,6 +515,7 @@ const main: TrainingEvent[] = [
     'Screen adaptive combinations',
     'Rank representative nonshared tuples with weighted retention and switching costs, then apply certificate reuse evidence. Old-task terms are shared on the fixed parent.',
     ['teacher/screen', 'bank'],
+    { controlPath: 'screen' },
   ),
   beat(
     'reserve',
@@ -486,7 +523,7 @@ const main: TrainingEvent[] = [
     'Recruit a reserve candidate',
     'High adaptive saturation and weak confidence open the reserve branch in this illustrative search.',
     ['teacher/screen', 'col-17'],
-    { preview: committedSupport },
+    { preview: committedSupport, controlPath: 'screen' },
   ),
   beat(
     'shortlist',
@@ -503,6 +540,7 @@ const main: TrainingEvent[] = [
     ['teacher/rollout', 'bank'],
     {
       seconds: 4.6,
+      controlPath: 'trial',
       preview: rolloutWinner.candidate.support,
       detail: rolloutWinner.id,
     },
@@ -530,26 +568,22 @@ const main: TrainingEvent[] = [
     'Install the winning support and shell settings on the live trainer. Trial weights stay on the disposable copies.',
     ['teacher/commit', 'support-mask', 'bank'],
     {
-      tone: 'write',
+      controlPath: 'teacher',
       effect: { kind: 'commit', support: boundaryChoice.support },
     },
   ),
-  ...epochs.map((event) =>
-    event.id === 'demote-test'
-      ? {
-          ...event,
-          label: 'Preview an outward exchange',
-          detail: 'demotion-audit',
-        }
-      : event,
-  ),
+  ...epochs,
   beat(
     'freeze',
     'acquire',
     'Freeze the final support',
     'The final nonshared tuple is 04 · 12 · 17. Pair it with Checkpoint B and use that tuple to key the Router entry.',
     ['saved-supports', 'bank'],
-    { tone: 'saved', effect: { kind: 'freeze', id: 'Checkpoint B' } },
+    {
+      tone: 'saved',
+      controlPath: 'freeze',
+      effect: { kind: 'freeze', id: 'Checkpoint B' },
+    },
   ),
   beat(
     'encode',
@@ -565,7 +599,12 @@ const main: TrainingEvent[] = [
     'Fit prototypes',
     'Seed centers with k-means++, assign each encoded fit sample to its nearest center, then update centers to cluster means.',
     ['prototype-bank'],
-    { cluster: newFit.steps[0], detail: 'centroid-fit', seconds: 3.8 },
+    {
+      cluster: newFit.steps[0],
+      controlPath: 'fit',
+      detail: 'centroid-fit',
+      seconds: 3.8,
+    },
   ),
   beat(
     'append',
@@ -575,6 +614,7 @@ const main: TrainingEvent[] = [
     ['saved-supports', 'prototype-bank'],
     {
       tone: 'write',
+      controlPath: 'fit',
       cluster: newFit.steps.at(-1),
       effect: { kind: 'prototype', entry: newEntry },
     },
@@ -585,7 +625,7 @@ const main: TrainingEvent[] = [
     'Compare a fresh routing sample',
     'Measure against the fitted bank. The toy lookup allows a bounded shift along one direction for each prototype.',
     ['router', 'prototype-bank'],
-    { detail: 'router-lookup' },
+    { detail: 'router-lookup', controlPath: 'lookup' },
   ),
   beat(
     'route',
@@ -594,6 +634,7 @@ const main: TrainingEvent[] = [
     'Keep the nearest centroid within each support, then compare the distinct support scores. Preview the winner with the shared columns included.',
     ['router', 'support-mask', 'bank'],
     {
+      controlPath: 'router',
       preview: routerDemo.decision.winner?.entry.support,
       detail: 'router-lookup',
       seconds: 3.7,
@@ -651,6 +692,33 @@ export function trainingFrameAt(track: Track, position: number) {
   return (
     track.frames.findLast((frame) => position >= frame.start) ?? track.frames[0]
   )
+}
+
+/** A trial runs under its candidate while the parent retains its checkpoint.
+ * Event replays have their own cursor, including the exact support at that step. */
+export function trainingContext(main: TrainingFrame, replay?: TrainingFrame) {
+  const at = replay ?? main
+  const trial = at.trialSupport
+  const committed = trial ? main.state.committed : at.state.committed
+  return {
+    at,
+    committed,
+    support: at.illustration.support,
+    preview: at.preview,
+    proposal: trial ?? at.event.preview,
+    scope: trial
+      ? 'Trial copy'
+      : replay
+        ? 'Event replay'
+        : 'Live training example',
+    maskLabel: trial
+      ? 'Trial mask'
+      : replay
+        ? 'Replay mask'
+        : committed
+          ? 'Live training mask'
+          : 'Task A checkpoint mask',
+  }
 }
 
 export function trainingPhaseAt(frame: TrainingFrame, position: number) {
@@ -726,7 +794,7 @@ export function buildTrainingRun(graph: Graph): TrainingRun | null {
     ...candidates.map(({ support }) => support),
   ]
   for (const support of supports) {
-    const inference = compileInference(graph, active(support))
+    const inference = compileInference(graph, active(support), 'training')
     if (!inference) return null
     compilations.set(support.join(','), inference)
   }
@@ -775,92 +843,20 @@ export function buildTrainingRun(graph: Graph): TrainingRun | null {
             weightChanges: [...state.weightChanges, weightChange],
           }
         const preview = event.preview ?? branch
-        let phases: Phase[]
-        if (event.visual === 'forward') {
-          const forward = illustration.phases.filter(
-            ({ id }) => id !== 'route' && id !== 'mask',
-          )
-          phases = forward.map((phase, i) => ({
-            ...phase,
-            start: start + ((end - start) * i) / forward.length,
-            end: start + ((end - start) * (i + 1)) / forward.length,
-          }))
-        } else {
-          const tone = event.tone ?? 'control'
-          const nodes = new Map<string, Tone>(
-            event.nodes.map((id) => [id, tone]),
-          )
-          const inputs = new Map<string, Signal>()
-          const owner = (id: string) => illustration.columnByNode.get(id)?.id
-          const permitted = (id: string) =>
-            !owner(id) || illustration.support.has(owner(id)!)
-          if (event.visual === 'gradient') {
-            for (const edge of dependencies) {
-              const trainingInput =
-                !edge.from.startsWith('teacher') &&
-                ![
-                  'router',
-                  'router-image',
-                  'saved-supports',
-                  'prototype-bank',
-                ].includes(edge.from)
-              if (
-                !trainingInput ||
-                edge.kind === 'state' ||
-                edge.kind === 'control' ||
-                !permitted(edge.to)
-              )
-                continue
-              nodes.set(edge.from, 'gradient')
-              nodes.set(edge.to, 'gradient')
-              inputs.set(edge.id, { tone: 'gradient', window: [0, 1] })
-            }
-          }
-          if (event.visual === 'update') {
-            for (const id of illustration.support) nodes.set(id, 'write')
-            for (const [id, col] of illustration.columnByNode) {
-              if (
-                illustration.support.has(col.id) &&
-                /\/(b|k1|k2|l|pool|logits)$/.test(id)
-              )
-                nodes.set(id, 'write')
-            }
-            nodes.set('composer', 'write')
-            nodes.set('attention', 'write')
-          }
-          if (event.visual === 'nodes' || !event.visual) {
-            for (const edge of dependencies) {
-              if (
-                nodes.has(edge.to) &&
-                (nodes.has(edge.from) ||
-                  edge.kind === 'control' ||
-                  edge.kind === 'state')
-              )
-                inputs.set(edge.id, { tone, window: [0.1, 0.85] })
-            }
-          }
-          phases = [
-            {
-              id: 'training',
-              label: event.label,
-              caption: event.caption,
-              start,
-              end,
-              nodes,
-              inputs,
-              shapes: [],
-              cutaways: event.target
-                ? new Map([[event.target.nodeId, tone]])
-                : new Map(),
-            },
-          ]
-        }
+        const phases = trainingPhases(
+          event,
+          illustration,
+          dependencies,
+          start,
+          end,
+        )
         return {
           event,
           state,
           start,
           phases,
           illustration,
+          trialSupport: branch,
           preview: preview ? active(preview) : null,
           weightChange,
         }
@@ -879,27 +875,47 @@ export function buildTrainingRun(graph: Graph): TrainingRun | null {
       details.set(row.id, shared)
       continue
     }
+    // A fixed illustrative gap lies between the two promotion margins.
+    const gap = 0.09
+    const margin = row.phi.values[2]
+    const promote = gap > margin
     const trial = track(
       [
         beat(
           `${row.id}:clone`,
           'teacher',
           'Fork a disposable trainer',
-          'Copy the parent and assign the candidate support. The live bank remains at the checkpoint.',
+          'Fork the parent and assign the candidate support. All settings for this support share the first optimizer update before the shell editor runs.',
           ['teacher/rollout'],
+          { controlPath: 'trial' },
         ),
-        ...batchSteps(row.id, 'teacher'),
+        ...batchSteps(row.id, { firstUpdate: row.firstUpdate }),
         beat(
           `${row.id}:edit`,
           'teacher',
           'Apply the trial shell editor',
-          'Use this row’s shell setting on the copied trainer. This preview illustrates same-tier inhibition.',
+          'Apply same-tier inhibition on the copy. The next comparison uses this setting’s promotion margin.',
           [inhibition.nodeId],
           {
             tone: 'write',
             edit: inhibition,
             target: inhibition,
             effect: { kind: 'edit', edit: inhibition },
+          },
+        ),
+        beat(
+          `${row.id}:promotion`,
+          'teacher',
+          promote
+            ? 'Promote on the trial copy'
+            : 'Keep the trial pair in place',
+          `The illustrative gap of ${gap.toFixed(2)} ${promote ? 'exceeds' : 'falls below'} this setting’s margin of ${margin.toFixed(2)}. ${promote ? 'Exchange the two feedforward slices on the copy.' : 'The two neurons keep their current slices.'}`,
+          [promotion.nodeId],
+          {
+            tone: promote ? 'write' : 'control',
+            edit: promote ? promotion : undefined,
+            target: promotion,
+            effect: promote ? { kind: 'edit', edit: promotion } : undefined,
           },
         ),
         beat(
@@ -945,7 +961,7 @@ export function buildTrainingRun(graph: Graph): TrainingRun | null {
             ? 'Choose representative starting centers using seeded distance-weighted sampling.'
             : 'Use Euclidean distance for assignment and replace each center with the average of its assigned points.',
           ['prototype-bank'],
-          { cluster, seconds: 2 },
+          { cluster, seconds: 2, controlPath: 'fit' },
         ),
       ),
       stateAt('fit'),

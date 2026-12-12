@@ -1,5 +1,5 @@
 import { physicalColumns } from '../model/column-bank.ts'
-import { inputKey } from '../model/dependencies.ts'
+import { inputKey, stateKey } from '../model/dependencies.ts'
 import type { Graph, GraphNode, InputKind } from '../model/graph-schema.ts'
 import type { View } from '../store/workspace-store.ts'
 
@@ -31,16 +31,16 @@ const networkStages: Record<
   string,
   [string | undefined, number, number, boolean?]
 > = {
-  image: ['Input sample', 80, 62],
-  tokens: ['Input tokens', 87, 65],
-  router: [undefined, 87, 65],
-  'support-mask': ['Support mask', 91, 65],
+  image: ['Input sample', 100, 104],
+  tokens: ['Input tokens', 100, 90],
+  router: ['Router', 104, 105],
+  'support-mask': ['Support mask', 90, 87],
   teacher: ['Teacher', 86, 61, true],
-  bank: ['Column bank', 316, 365],
-  'base-logits': ['Base scores', 84, 62],
-  composer: ['Composer correction', 102, 66],
+  bank: ['Column bank', 530, 630],
+  'base-logits': ['Base scores', 100, 96],
+  composer: ['Composer', 112, 110],
   'combined-logits': ['Combine scores', 91, 50],
-  output: ['Class probabilities', 97, 63],
+  output: ['Class probabilities', 106, 104],
   'active-features': ['Feature mean', 85, 57, true],
   'hier-mid': ['Mid head', 71, 53, true],
   'hier-global': ['Global head', 77, 54, true],
@@ -145,15 +145,17 @@ function networkProjection(graph: Graph): Projection {
     if (node.group === 'teacher') representatives.set(node.id, 'teacher')
   }
   const edges = projectEdges(graph, representatives, nodes)
-  const commit = graph.stateLinks?.find(
-    ({ from, to }) => from === 'teacher/commit' && to === 'support-mask',
-  )
-  if (commit)
+  const commit =
+    graph.stateLinks?.findIndex(
+      ({ from, to }) => from === 'teacher/commit' && to === 'support-mask',
+    ) ?? -1
+  if (commit >= 0)
     edges.push({
       id: 'teacher>support-mask:state',
       from: 'teacher',
       to: 'support-mask',
       kind: 'state',
+      inputIds: [stateKey(commit)],
       trainingOnly: true,
     })
   return { nodes, edges }
@@ -179,8 +181,9 @@ function columnProjection(
         typeof output === 'number'
           ? Math.min(120, 63 + 5 * Math.log2(output))
           : 78
-      const depth = node.type === 'support-gate' ? 27 : 34
-      return { node, label, width, depth }
+      const stage = ['kernel', 'bridge', 'lateral', 'pool'].includes(node.type)
+      const depth = node.type === 'support-gate' ? 29 : stage ? 52 : 38
+      return { node, label, width: width + (stage ? 56 : 30), depth }
     })
   const representatives = new Map(nodes.map(({ node }) => [node.id, node.id]))
   return { nodes, edges: projectEdges(graph, representatives, nodes) }

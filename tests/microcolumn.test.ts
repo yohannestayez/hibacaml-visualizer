@@ -164,6 +164,6 @@ test('only eligible nodes in the focused column open, and an outgoing shell clic
 test('reduced motion applies the final placement without a tween', () => {
   assert.equal(cutawayDuration(0, 1, true), 0)
   assert.equal(cutawayDuration(1, 0, true), 0)
-  assert.equal(cutawayDuration(0, 1, false), 0.35)
-  assert.equal(cutawayDuration(0.5, 0, false), 0.175)
+  assert.equal(cutawayDuration(0, 1, false), 0.52)
+  assert.equal(cutawayDuration(0.5, 0, false), 0.26)
 })

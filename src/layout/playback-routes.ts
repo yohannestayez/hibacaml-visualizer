@@ -155,7 +155,11 @@ export function sceneLateralRoutes(
       ([x, z], block) => [x + block.position[0], z + block.position[2]],
       [0, 0],
     )
-    return [x / blocks.length + side * 0.17, 1.18, z / blocks.length]
+    return [
+      x / blocks.length + side * 0.17,
+      blocks[0].size[1] + 0.05,
+      z / blocks.length,
+    ]
   }
   return lateralBundles(inference, target).flatMap((bundle, index) => {
     const from = anchor(
@@ -167,7 +171,7 @@ export function sceneLateralRoutes(
       1,
     )
     if (!from || !to) return []
-    const level = 1.33 + index * 0.045
+    const level = Math.max(from[1], to[1]) + 0.22 + index * 0.055
     return [
       {
         id: bundle.id,

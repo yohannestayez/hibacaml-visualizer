@@ -1,5 +1,9 @@
 import { useMemo } from 'react'
-import { trainingFrameAt, trainingPhaseAt } from '@/data/training/replay'
+import {
+  trainingContext,
+  trainingFrameAt,
+  trainingPhaseAt,
+} from '@/data/training/replay'
 import { activeColumns } from '@/model/column-bank'
 import type { Graph } from '@/model/graph-schema'
 import { useInference } from './use-inference'
@@ -28,7 +32,14 @@ export function useTraining() {
   const phase = useWorkspace((state) =>
     at ? trainingPhaseAt(at, visualPosition(state)) : undefined,
   )
-  return { run, main, detail, at, phase }
+  const context = useMemo(
+    () =>
+      main
+        ? trainingContext(main, detail ? (at ?? undefined) : undefined)
+        : null,
+    [main, detail, at],
+  )
+  return { run, main, detail, at, phase, context }
 }
 
 export function usePlaybackVisuals(graph: Graph) {
@@ -39,16 +50,14 @@ export function usePlaybackVisuals(graph: Graph) {
     () => activeColumns(graph, supportId),
     [graph, supportId],
   )
-  return training.at
+  return training.context
     ? {
-        inference: training.at.illustration,
+        inference: training.context.at.illustration,
         phase: training.phase,
         complete: false,
         pendingSupport: false,
-        support:
-          training.main?.illustration.support ??
-          training.at.illustration.support,
-        preview: training.at.preview,
+        support: training.context.support,
+        preview: training.context.preview,
         training,
       }
     : { ...ordinary, support: example, preview: null, training }

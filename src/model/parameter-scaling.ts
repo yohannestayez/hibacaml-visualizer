@@ -100,7 +100,7 @@ export function parameterScaling(
   if (node.type === 'attention') {
     return {
       summary:
-        'The scorer learns projections of the certificate, current features, and context. The score cutoff controls how many weights are retained.',
+        'The scorer learns projections of the certificate, current features, and context. The top-k limit bounds the number of nonzero attention weights.',
       tensors: [
         tensor('Certificate score weights', 'D_cert'),
         tensor('Feature projection weights', 'D_feat', 'D_hidden'),

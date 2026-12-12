@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mathMarkup } from '../src/components/math/markup.ts'
 import {
+  algorithmEquations,
   compactShapeMath,
   dimensionMath,
   plainText,
@@ -37,6 +38,7 @@ test('valid expressions render visual and accessible markup', () => {
     shellEquation(true),
     shellEquation(false),
     shellWidthEquation,
+    ...Object.values(algorithmEquations),
     shapeMath([['T', 'D_col'], 'D_feat']),
   ].entries()) {
     const display = i > 0

@@ -1,3 +1,4 @@
+import { palette } from '../scene/materials/palette.ts'
 import { inputKey } from '../model/dependencies.ts'
 import type { Graph, GraphNode } from '../model/graph-schema.ts'
 import { microcolumnKind, microcolumnShells } from '../model/microcolumn.ts'
@@ -39,7 +40,7 @@ export function poolProjections(
 
 export const pooledFeatures = ['A', 'B', 'C', 'D'] as const
 export const poolChangeScale = 0.08
-export const poolProjectionColor = '#bdf8d2'
+export const poolProjectionColor = palette.projection
 
 export function inspectPoolProjection(
   pool: GraphNode,

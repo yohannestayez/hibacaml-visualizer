@@ -13,6 +13,10 @@ export function inputKey(target: string, index: number) {
   return `input:${target}:${index}`
 }
 
+export function stateKey(index: number) {
+  return `state:${index}`
+}
+
 export function architectureEdges(graph: Graph): Dependency[] {
   return [
     ...graph.nodes.flatMap((node) =>
@@ -26,7 +30,7 @@ export function architectureEdges(graph: Graph): Dependency[] {
     ),
     ...(graph.stateLinks ?? []).map((edge, index): Dependency => ({
       ...edge,
-      id: `state:${index}`,
+      id: stateKey(index),
       kind: 'state',
     })),
   ]

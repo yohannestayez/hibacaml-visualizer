@@ -5,7 +5,7 @@ export function cutawayDuration(
   to: number,
   reduced: boolean | null,
 ) {
-  return reduced ? 0 : 0.35 * Math.max(0.2, Math.abs(to - from))
+  return reduced ? 0 : 0.52 * Math.max(0.2, Math.abs(to - from))
 }
 
 export function mixPoint(from: Point, to: Point, amount: number): Point {

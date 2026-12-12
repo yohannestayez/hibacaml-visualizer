@@ -130,9 +130,11 @@ const network: Record<string, Entry> = {
   'support-mask': {
     summary:
       'The support mask turns a list of selected columns into one on-or-off value for every physical column.',
-    receives: 'The nonshared choice and the always-active shared columns',
+    receives:
+      'The assigned training support or the Router’s inference choice, plus the shared columns',
     sends: 'One support bit per column to its gates',
     steps: [
+      'During training, the teacher commits a support and each batch reuses that mask until a revision. During inference, the Router chooses a saved support for the sample.',
       'Set the shared and chosen nonshared columns to 1. Set the remaining physical columns to 0.',
       'Use each bit at the token, feature, class-score, and certificate gates.',
       'Keep the physical bank and its lateral links in place. Outside-support columns can still supply lateral offsets.',
@@ -225,8 +227,9 @@ const network: Record<string, Entry> = {
     sends: 'Trial scores used for reselection',
     steps: [
       'Copy the current trainer and configure it with one candidate support and shell setting.',
-      'Run a short learning trial, then measure current-task fit and old-task retention on the resulting state.',
-      'Use the scores to compare candidates. The trial updates stay on the disposable copy.',
+      'Share the first optimizer update across settings for the same support and batch. The settings first affect the shell editor after this update.',
+      'Compare new-task fit and old-task retention after trial learning. Overlapping columns and lateral connections can carry those changes into earlier predictions.',
+      'Choose the lowest rollout score for the parent comparison. The trial weights stay on their copies.',
     ],
   },
   'teacher/reselect': {
@@ -296,7 +299,7 @@ const network: Record<string, Entry> = {
       steps: [
         'Use saved certificate fields to form an initial preference over the eligible columns.',
         'Combine that preference with scores from the current input features.',
-        'Apply the top-k score cutoff, then normalize the retained scores into attention weights.',
+        'Select up to k eligible indices by score and normalize their scores into attention weights. Ties respect this limit.',
       ],
       example:
         size === undefined
@@ -304,7 +307,7 @@ const network: Record<string, Entry> = {
           : [
               'This configuration uses a top-',
               dimensionMath(size),
-              ' cutoff. A tie at the cutoff can keep additional columns. The base readout still uses every supported column.',
+              ' limit even when scores tie. The base readout still uses every supported column.',
             ],
     }
   },
@@ -314,6 +317,7 @@ const network: Record<string, Entry> = {
     receives: 'Masked column features and their composer attention weights',
     sends: 'Correction logits to Combine class scores',
     steps: [
+      'The support mask controls participation. Inside each shell, precision gates scale individual neuron activations. Composer attention then selects up to k eligible columns for the correction, including when scores tie.',
       'Multiply each column’s feature vector by its attention weight.',
       'Sum the weighted vectors, then project the result into one correction score per class.',
       'Send those scores to the add step, where the correction is scaled before it joins the base logits.',
@@ -438,7 +442,7 @@ const column: Record<string, Entry> = {
     steps: [
       'Give each shell its own projection of the complete B feature vector.',
       'Apply tanh and the channel-wise precision gate, then concatenate the shell outputs.',
-      'During predictive-coding settling, each shell can also use its own latent state. A feedforward pass can start that state at zero.',
+      'The illustrated feedforward pass starts each shell’s latent state at zero, so its recurrent contribution is zero. Predictive coding can update this state during settling within the same sample.',
     ],
   },
   k2: {
@@ -450,7 +454,7 @@ const column: Record<string, Entry> = {
     steps: [
       'Run four shell projections and join the resulting features into one vector.',
       'Send the whole vector to the other columns. Inside this column the same vector also reaches L through a local skip.',
-      'During predictive-coding settling, any feedback stays within each shell of K₂. The K₁-to-K₂ connection is a separate step through the column.',
+      'K₁ and K₂ are successive stages. K₂ starts each sample with zero latent state. During predictive-coding settling each shell can feed back its own state through a separate recurrent matrix.',
     ],
   },
   'lateral-sum': ({ node }) => ({

@@ -142,8 +142,10 @@ export function inspectWeights(
 
     const edit = operation.edit
     if (edit.nodeId !== node.id) continue
-    const index = shells.find(({ id }) => id === edit.shell)?.start
-    if (index === undefined) continue
+    const source = shells.find(({ id }) => id === edit.shell)
+    const slot = edit.slot ?? 0
+    if (!source || slot >= source.width) continue
+    const index = source.start + slot
     const current = byChannel.get(index)
     if (!current) continue
     if (edit.kind === 'inhibition') {
@@ -159,8 +161,9 @@ export function inspectWeights(
         logPrecision: -8,
       })
     } else {
-      const otherIndex = shells.find(({ id }) => id === edit.partner)?.start
-      if (otherIndex === undefined) continue
+      const partner = shells.find(({ id }) => id === edit.partner)
+      if (!partner || slot >= partner.width) continue
+      const otherIndex = partner.start + slot
       const other = byChannel.get(otherIndex)
       if (!other) continue
       byChannel.set(index, { ...other, recurrent: current.recurrent })
@@ -175,11 +178,12 @@ export function inspectWeights(
   }))
   const selected = rows.find((row) => row.channel === channel)!
   const latestEdit = frame?.event.edit
+  const editSlot = latestEdit?.slot ?? 0
   const hasPartner =
     latestEdit?.nodeId === node.id &&
     latestEdit.kind === 'exchange' &&
     (shell.id === latestEdit.shell || shell.id === latestEdit.partner) &&
-    channel === shell.start
+    channel === shell.start + editSlot
   const partnerShell = hasPartner
     ? shells.find(
         ({ id }) =>
@@ -204,9 +208,9 @@ export function inspectWeights(
     partner: partnerShell
       ? {
           shell: partnerShell,
-          channel: partnerShell.start,
-          before: before.get(partnerShell.start)!,
-          after: byChannel.get(partnerShell.start)!,
+          channel: partnerShell.start + editSlot,
+          before: before.get(partnerShell.start + editSlot)!,
+          after: byChannel.get(partnerShell.start + editSlot)!,
         }
       : undefined,
     editApplies:

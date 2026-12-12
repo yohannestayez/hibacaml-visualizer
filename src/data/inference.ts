@@ -1,3 +1,4 @@
+import { palette } from '../scene/materials/palette.ts'
 import { activeColumns } from '../model/column-bank.ts'
 import { architectureEdges, type Dependency } from '../model/dependencies.ts'
 import type { ColumnEntry, Graph } from '../model/graph-schema.ts'
@@ -52,12 +53,12 @@ export type Inference = {
 
 const cache = new WeakMap<Graph, Map<string | null, Inference | null>>()
 export const toneColors: Record<Tone, string> = {
-  data: '#83eee0',
-  control: '#c6abff',
-  saved: '#bfa9e5',
-  offset: '#8ba0b8',
-  gradient: '#ff9992',
-  write: '#f2bc73',
+  data: palette.cyan,
+  control: palette.violet,
+  saved: palette.saved,
+  offset: palette.offset,
+  gradient: palette.coral,
+  write: palette.amber,
 }
 const tonePriority: Record<Tone, number> = {
   offset: 0,
@@ -120,6 +121,7 @@ const mainOps = [
 export function compileInference(
   graph: Graph,
   support: ReadonlySet<string>,
+  mode: 'inference' | 'training' = 'inference',
 ): Inference | null {
   const bank = graph.columnBank
   if (!bank || !bank.columns.length) return null
@@ -193,12 +195,20 @@ export function compileInference(
       case 'image':
         mark('image', 'data')
         caption =
-          'An input sample enters the token encoder and the support router paths.'
+          mode === 'training'
+            ? 'A fit sample enters the token encoder under the assigned training support.'
+            : 'An input sample enters the token encoder and the support router paths.'
         shapes = [descriptionShape('Input sample', 'image')]
         break
       case 'route':
         cue('normalize', 'data', early)
         cue('tokens', 'data', late)
+        if (mode === 'training') {
+          caption =
+            'Prepare tokens for the support already assigned to this batch.'
+          shapes = [descriptionShape('Input tokens', 'tokens')]
+          break
+        }
         cue('router-image', 'control', early)
         cue('router', 'control', late, (edge) => edge.from === 'router-image')
         cue('router', 'saved', late, (edge) => edge.from !== 'router-image')
@@ -210,8 +220,10 @@ export function compileInference(
         ]
         break
       case 'mask':
-        cue('support-mask', 'control', early)
+        if (mode === 'training') mark('support-mask', 'control')
+        else cue('support-mask', 'control', early)
         for (const col of bank.columns) {
+          if (mode === 'training' && !support.has(col.id)) continue
           for (const gate of [
             'token-gate',
             'feature-gate',
@@ -221,7 +233,10 @@ export function compileInference(
             cue(`${col.id}/${gate}`, 'control', late, maskOnly)
           }
         }
-        caption = `The example Router choice and the always-active shared columns give support ${supportNumbers.join(' · ')}. The mask controls the token and readout gates.`
+        caption =
+          mode === 'training'
+            ? 'The assigned mask controls the token and readout gates for this batch.'
+            : `The example Router choice and the always-active shared columns give support ${supportNumbers.join(' · ')}. The mask controls the token and readout gates.`
         shapes = [descriptionShape('Support mask', 'support-mask')]
         break
       case 'bridge':
@@ -298,6 +313,11 @@ export function compileInference(
         ]
         break
       case 'readout':
+        if (mode === 'training') {
+          cue('active-features', 'data', early, activeSource)
+          cue('hier-mid', 'data', late)
+          cue('hier-global', 'data', late)
+        }
         cue('base-logits', 'data', early, activeSource)
         cue(
           'attention',
@@ -315,7 +335,9 @@ export function compileInference(
         )
         cue('composer', 'data', late, activeSource)
         caption =
-          'The base readout averages masked class scores. The composer uses gated features, saved certificates, and any supplied context to build a correction.'
+          mode === 'training'
+            ? 'Both auxiliary heads read the same mean of the active features in parallel with the main readout.'
+            : 'The base readout averages masked class scores. The composer uses gated features, saved certificates, and any supplied context to build a correction.'
         shapes = [descriptionShape('Base / correction', 'composer')]
         break
       case 'output':
@@ -328,7 +350,7 @@ export function compileInference(
     }
     return {
       id,
-      label,
+      label: mode === 'training' && id === 'route' ? 'Prepare tokens' : label,
       caption,
       shapes,
       start,
