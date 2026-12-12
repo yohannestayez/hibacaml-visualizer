@@ -1,0 +1,251 @@
+.tour-strip {
+  position: relative;
+  z-index: 9;
+  display: grid;
+  flex: none;
+  grid-template-areas: 'copy navigation' 'copy demo';
+  align-items: start;
+  border-top: 1px solid var(--border);
+  background: linear-gradient(
+    105deg,
+    #111f26 0%,
+    #101720 44%,
+    var(--chrome) 90%
+  );
+  padding: 14px 22px;
+  grid-template-columns: minmax(0, 1fr) minmax(365px, 36%);
+  gap: 8px 24px;
+}
+
+.tour-navigation {
+  grid-area: navigation;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.tour-picker {
+  min-width: 0;
+  flex: 1 1 170px;
+}
+
+.tour-picker select {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  padding: 7px 8px;
+}
+
+.tour-copy {
+  grid-area: copy;
+  display: grid;
+  min-width: 0;
+  max-width: 760px;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.48;
+}
+
+.tour-copy h2 {
+  color: var(--foreground);
+  font-weight: 650;
+  font-size: 17px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.tour-copy h2:focus {
+  outline: none;
+}
+
+.tour-copy h2:focus-visible {
+  outline: none;
+  color: #e0faf4;
+  border-radius: 2px;
+}
+
+.tour-copy p {
+  color: var(--muted-foreground);
+}
+
+.tour-copy .tour-progress,
+.tour-waiting,
+.tour-watch strong {
+  color: var(--primary);
+  font-size: 11px;
+}
+
+.tour-watch strong {
+  margin-right: 3px;
+}
+
+.tour-actions,
+.tour-demonstration,
+.tour-cues {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tour-demonstration {
+  grid-area: demo;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-self: start;
+}
+
+.tour-cues {
+  flex-wrap: wrap;
+}
+
+.tour-cues button[aria-pressed='true'] {
+  background: var(--mint-tint);
+  color: var(--primary);
+}
+
+.tour-more summary {
+  padding: 5px 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.tour-more p {
+  position: absolute;
+  inset: auto 16px calc(100% + 6px) auto;
+  width: min(495px, calc(100% - 32px));
+  max-height: 35dvh;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: 0 10px 34px #0007;
+}
+
+.tour-router-distances {
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.tour-router-distances > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 5px;
+}
+
+.tour-timeline-event {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .tour-strip {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'navigation' 'copy' 'demo';
+    gap: 6px;
+    padding: 7px 10px;
+  }
+
+  .tour-navigation {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+
+  .tour-picker {
+    flex: 1 1 auto;
+  }
+
+  .tour-demonstration {
+    justify-content: flex-start;
+  }
+
+  .tour-copy {
+    max-height: 24dvh;
+    overflow: auto;
+  }
+
+  .tour-copy h2 {
+    font-size: 14px;
+  }
+}
+.tour-progress-line {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--border);
+  height: 2px;
+}
+.tour-progress-line span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 220ms ease;
+}
+.tour-copy .tour-progress {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.tour-copy .tour-watch {
+  font-size: 12px;
+  color: #c0cfdb;
+}
+.tour-waiting {
+  width: 100%;
+  text-align: right;
+}
+@media (max-width: 850px) {
+  .tour-strip {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'navigation' 'copy' 'demo';
+    padding: 8px 12px;
+    gap: 5px;
+  }
+  .tour-actions {
+    gap: 2px;
+  }
+  .tour-navigation {
+    flex-wrap: nowrap;
+  }
+  .tour-demonstration {
+    justify-content: flex-start;
+  }
+  .tour-waiting {
+    width: auto;
+  }
+  .tour-copy {
+    font-size: 12px;
+    max-height: 22dvh;
+    overflow-y: auto;
+  }
+  .tour-copy h2 {
+    font-size: 15px;
+  }
+  .tour-picker select {
+    font-size: 11px;
+  }
+  .tour-cues {
+    gap: 3px;
+  }
+  .tour-cues button {
+    font-size: 11px;
+  }
+}
+@media (max-height: 630px) {
+  .tour-strip {
+    padding-block: 7px;
+  }
+  .tour-copy {
+    max-height: 22dvh;
+    overflow-y: auto;
+  }
+}

@@ -22,7 +22,7 @@ export function ScenePulses({
       routes.map((route) => ({
         ...route,
         stations: distances(route.points),
-        color: new Color(toneColors[route.signal.tone]),
+        color: new Color(toneColors[route.signal.tone]).multiplyScalar(2.5),
       })),
     [routes],
   )
@@ -62,7 +62,7 @@ export function ScenePulses({
       frustumCulled={false}
       raycast={() => {}}
     >
-      <sphereGeometry args={[0.044, 10, 8]} />
+      <sphereGeometry args={[0.057, 12, 8]} />
       <meshBasicMaterial toneMapped={false} />
     </instancedMesh>
   )

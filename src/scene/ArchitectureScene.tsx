@@ -5,13 +5,15 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from 'react'
-import { Grid, Line } from '@react-three/drei'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { SceneEnvironment } from './SceneEnvironment'
+import { ProjectLabels, type Label } from './labels/ProjectLabels'
+import { Cable } from './connections/Cable'
+import { softenCorners } from './connections/path'
+import { Canvas } from '@react-three/fiber'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { useReducedMotion } from 'motion/react'
-import { Quaternion, Vector3 } from 'three'
+
 import { NodePreview } from '@/components/math/NodePreview'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,13 +22,8 @@ import {
   toneColors,
   type Tone,
 } from '@/data/inference'
-import { poolProjectionColor } from '@/data/pool-weights'
-import {
-  layoutGraph,
-  type SceneLabel,
-  type SceneLayout,
-  type SceneLink,
-} from '@/layout/elk-layout'
+
+import { layoutGraph, type SceneLayout } from '@/layout/elk-layout'
 import { visibleRepresentative } from '@/layout/projection'
 import { sceneLateralRoutes } from '@/layout/playback-routes'
 import type { Graph } from '@/model/graph-schema'
@@ -46,23 +43,7 @@ import { useMicrocolumnExpansion } from './use-microcolumn-expansion'
 import { SceneCamera } from './SceneCamera'
 import { ScenePulses } from './flow/ScenePulses'
 
-const colors = {
-  data: '#79c3c4',
-  control: '#ac96e8',
-  lateral: '#8caed9',
-  skip: '#84b1cc',
-  state: '#c2a5f0',
-}
 const emptyLayout: SceneLayout = { blocks: [], links: [], labels: [] }
-type LabelRefs = RefObject<Map<string, HTMLSpanElement>>
-type Label = SceneLabel & {
-  selected?: boolean
-  muted?: boolean
-  group?: boolean
-  color?: string
-  cue?: Tone
-}
-
 function SceneMessage({ title, detail }: { title: string; detail?: string }) {
   return (
     <div className="scene-unavailable" role="status">
@@ -100,208 +81,6 @@ function SceneFallback({ retry }: { retry: () => void }) {
         Retry 3D preview
       </Button>
     </div>
-  )
-}
-
-function ProjectLabels({
-  labels,
-  elements,
-}: {
-  labels: Label[]
-  elements: LabelRefs
-}) {
-  const point = useRef(new Vector3())
-  const canvas = useThree((state) => state.gl.domElement)
-  const invalidate = useThree((state) => state.invalidate)
-  const reserved = useRef<
-    { left: number; top: number; right: number; bottom: number }[]
-  >([])
-
-  useEffect(() => {
-    const frame = canvas.closest('.scene-frame')
-    if (!frame) return
-    const overlays = Array.from(
-      frame.querySelectorAll(
-        '.scene-heading > *, .frame-view, .scene-controls',
-      ),
-    )
-    function measure() {
-      const area = canvas.getBoundingClientRect()
-      reserved.current = overlays.map((overlay) => {
-        const rect = overlay.getBoundingClientRect()
-        return {
-          left: rect.left - area.left - 4,
-          top: rect.top - area.top - 4,
-          right: rect.right - area.left + 4,
-          bottom: rect.bottom - area.top + 4,
-        }
-      })
-      invalidate()
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(frame)
-    for (const overlay of overlays) observer.observe(overlay)
-    measure()
-    return () => observer.disconnect()
-  }, [canvas, invalidate])
-  const ordered = useMemo(() => {
-    const priority = (label: Label) =>
-      label.selected ? 2 : label.group ? 1 : 0
-    return [...labels].sort((a, b) => priority(b) - priority(a))
-  }, [labels])
-  useFrame(({ camera, size }) => {
-    const entries = ordered.flatMap(({ id, point: coordinates }) => {
-      const element = elements.current.get(id)
-      if (!element) return []
-      const projected = point.current.set(...coordinates).project(camera)
-      return [
-        {
-          element,
-          x: ((projected.x + 1) * size.width) / 2,
-          y: ((1 - projected.y) * size.height) / 2,
-          inFrame:
-            Math.abs(projected.x) < 1 &&
-            Math.abs(projected.y) < 1 &&
-            Math.abs(projected.z) < 1,
-          halfWidth: element.offsetWidth / 2 + 2,
-          halfHeight: element.offsetHeight / 2 + 2,
-        },
-      ]
-    })
-    const positions: {
-      x: number
-      y: number
-      halfWidth: number
-      halfHeight: number
-    }[] = []
-    for (const { element, x, y, inFrame, halfWidth, halfHeight } of entries) {
-      const shifted =
-        inFrame && x >= halfWidth && x <= size.width - halfWidth
-          ? [0, -16, 16, -32, 32]
-              .map((offset) => y + offset)
-              .find(
-                (candidate) =>
-                  candidate >= halfHeight &&
-                  candidate <= size.height - halfHeight &&
-                  reserved.current.every(
-                    (area) =>
-                      x + halfWidth <= area.left ||
-                      x - halfWidth >= area.right ||
-                      candidate + halfHeight <= area.top ||
-                      candidate - halfHeight >= area.bottom,
-                  ) &&
-                  positions.every(
-                    (placed) =>
-                      Math.abs(x - placed.x) >= halfWidth + placed.halfWidth ||
-                      Math.abs(candidate - placed.y) >=
-                        halfHeight + placed.halfHeight,
-                  ),
-              )
-          : undefined
-      element.style.visibility = shifted === undefined ? 'hidden' : 'visible'
-      if (shifted === undefined) continue
-      positions.push({ x, y: shifted, halfWidth, halfHeight })
-      element.style.left = `${x}px`
-      element.style.top = `${shifted}px`
-    }
-  })
-  return null
-}
-
-function Cable({
-  link,
-  muted,
-  highlighted,
-  projection,
-  cue,
-}: {
-  link: SceneLink
-  muted: boolean
-  highlighted: boolean
-  projection: boolean
-  cue?: Tone
-}) {
-  const { kind, points, lateralColumns, columnId } = link
-  const color = projection
-    ? poolProjectionColor
-    : cue
-      ? toneColors[cue]
-      : colors[kind]
-  const arrow =
-    cue !== 'gradient' &&
-    !lateralColumns &&
-    !columnId &&
-    (kind === 'data' || kind === 'lateral')
-  const end = points.at(-1)
-  const before = points.at(-2)
-  const direction =
-    end && before ? new Vector3(...end).sub(new Vector3(...before)) : null
-  const rotation = direction?.lengthSq()
-    ? new Quaternion().setFromUnitVectors(
-        new Vector3(0, 1, 0),
-        direction.normalize(),
-      )
-    : null
-  const tip =
-    rotation && direction && end
-      ? new Vector3(...end).addScaledVector(
-          direction.clone().normalize(),
-          -0.04,
-        )
-      : null
-  return (
-    <>
-      <Line
-        points={points}
-        color={color}
-        lineWidth={
-          projection
-            ? 3
-            : cue
-              ? 2
-              : highlighted
-                ? 1.9
-                : lateralColumns
-                  ? 1
-                  : kind === 'data'
-                    ? 1.35
-                    : 1.05
-        }
-        transparent
-        opacity={
-          projection
-            ? 1
-            : cue
-              ? cue === 'offset'
-                ? 0.55
-                : 0.95
-              : highlighted
-                ? muted
-                  ? 0.49
-                  : 0.96
-                : muted
-                  ? 0.27
-                  : lateralColumns
-                    ? 0.52
-                    : 0.72
-        }
-        dashed={
-          cue === 'gradient' ||
-          kind === 'control' ||
-          kind === 'state' ||
-          cue === 'offset' ||
-          cue === 'saved'
-        }
-        dashSize={0.14}
-        gapSize={0.09}
-      />
-      {arrow && tip && rotation && direction && (
-        <mesh position={tip} quaternion={rotation}>
-          <coneGeometry args={[0.035, 0.09, 7]} />
-          <meshBasicMaterial color={color} transparent opacity={0.74} />
-        </mesh>
-      )}
-    </>
   )
 }
 
@@ -402,7 +181,6 @@ export default function ArchitectureScene({
     ? inference?.columnByNode.get(selectedNodeId)?.id
     : undefined
   const lateralPhase = phase?.id === 'lateral'
-  const signalSupport = playback.detail && preview ? preview : support
   const cues = new Map<string, Tone>()
   for (const [id, tone] of phase?.nodes ?? []) {
     if (complete && id !== 'output') continue
@@ -424,10 +202,7 @@ export default function ArchitectureScene({
     if (!layout) return []
     const visibleLinks = layout.links.filter((link) => {
       if (link.trainingOnly && !training) return false
-      if (
-        link.columnId &&
-        (pendingSupport || !signalSupport.has(link.columnId))
-      )
+      if (link.columnId && (pendingSupport || !support.has(link.columnId)))
         return false
       return (
         !link.lateralColumns ||
@@ -451,7 +226,7 @@ export default function ArchitectureScene({
         })
     }
     return visibleLinks.map((link) => ({
-      link,
+      link: { ...link, points: softenCorners(link.points) },
       signal:
         !complete && link.inputIds
           ? signalFor(phase, link.inputIds)
@@ -461,7 +236,9 @@ export default function ArchitectureScene({
   const pulseRoutes = links.flatMap(({ link, signal }) =>
     signal ? [{ points: link.points, signal }] : [],
   )
-  const sceneLabels: Label[] = (layout?.labels ?? []).map((label) => ({
+  const sceneLabels: Label[] = (
+    shown?.openId ? [] : (layout?.labels ?? [])
+  ).map((label) => ({
     ...label,
     group: true,
   }))
@@ -488,36 +265,46 @@ export default function ArchitectureScene({
         microcolumn?.nodeId === node.id &&
         microcolumn.detail === 'computation'
       ) {
-        const lane = microcolumnShells(node).findIndex(
-          ({ id }) => id === microcolumn.shell,
-        )
-        const laneY = ([0.64, 0.21, -0.21, -0.64][lane] ?? 0.64) * radius + midY
+        const laneY = midY + 0.92 * radius
+        for (const [index, shell] of microcolumnShells(node).entries()) {
+          sceneLabels.push({
+            id: 'cutaway-row-' + shell.id,
+            label: shell.short,
+            selected: shell.id === microcolumn.shell,
+            point: [
+              x - radius * 1.23,
+              midY + [0.64, 0.21, -0.21, -0.64][index] * radius,
+              z + 0.5,
+            ],
+            color: shell.color,
+          })
+        }
         sceneLabels.push(
           {
             id: 'cutaway-input',
             label: microcolumnInputLabel(microcolumnKind(node.visual)),
-            point: [x - 0.92 * radius, midY + 0.82 * radius, z + 0.5],
+            point: [x - 0.92 * radius, midY - 1.03 * radius, z + 0.5],
           },
           {
             id: 'cutaway-projection',
-            label: 'Projection + tanh',
-            point: [x - 0.31 * radius, laneY + 0.12, z + 0.53],
+            label: 'Projection',
+            point: [x - 0.25 * radius, laneY + 0.12, z + 0.53],
           },
           {
             id: 'cutaway-precision',
-            label: 'Precision gate',
-            point: [x + 0.37 * radius, laneY + 0.12, z + 0.53],
+            label: 'Gate',
+            point: [x + 0.48 * radius, laneY + 0.12, z + 0.53],
           },
           {
             id: 'cutaway-output',
             label: node.type === 'lateral' ? 'Concat + skips' : 'Concat',
-            point: [x + 0.78 * radius, midY + 0.82 * radius, z + 0.5],
+            point: [x + 0.78 * radius, midY - 1.03 * radius, z + 0.5],
           },
         )
       } else {
         const anchors = [
-          [-0.88, 0.91],
-          [0.88, 0.91],
+          [-0.91, 0.64],
+          [0.87, 0.84],
           [-0.88, -0.91],
           [0.88, -0.91],
         ]
@@ -541,19 +328,36 @@ export default function ArchitectureScene({
       graph.columnBank &&
       selected !== node.id &&
       hovered !== node.id &&
-      (!cues.has(node.id) || !support.has(node.id))
+      !support.has(node.id)
+    )
+      continue
+    if (
+      shown?.openId &&
+      shown.reveal > 0.55 &&
+      hovered !== node.id &&
+      selected !== node.id &&
+      !cues.has(node.id)
     )
       continue
     sceneLabels.push({
       id: node.id,
       label: block.label,
       selected: selected === node.id,
+      hovered: hovered === node.id,
+      tower: kind === 'tower',
+      column: view.kind === 'column',
+      size: size[0],
       cue: cues.get(node.id),
       muted,
       point: [
         x,
-        y + (kind === 'tower' ? size[1] + 0.23 : size[1] / 2),
-        z + size[2] / 2 + 0.1,
+        y +
+          (kind === 'tower'
+            ? size[1] + 0.08
+            : view.kind === 'column'
+              ? size[1] / 2
+              : 0),
+        z + (kind === 'tower' ? 0 : size[2] / 2),
       ],
     })
   }
@@ -604,33 +408,11 @@ export default function ArchitectureScene({
             kind={view.kind}
           />
         )}
-        <ambientLight intensity={0.8} />
-        <directionalLight
-          position={[0, 7, 5]}
-          intensity={1.9}
-          color="#d1e7f8"
+        <SceneEnvironment
+          layout={layout}
+          network={view.kind === 'network'}
+          training={training}
         />
-        <pointLight position={[-3, 3, -3]} intensity={18} color="#6de2d5" />
-        <pointLight position={[4, 3, -2]} intensity={23} color="#9b88fb" />
-        <fog attach="fog" args={['#111a24', 22, 55]} />
-        <Grid
-          position={[0, view.kind === 'network' ? -0.035 : -4.3, 0]}
-          args={[43, 43]}
-          cellSize={0.44}
-          cellThickness={0.5}
-          cellColor="#243c4f"
-          sectionSize={2.2}
-          sectionThickness={0.8}
-          sectionColor="#324d62"
-          fadeDistance={34}
-          fadeStrength={1.8}
-        />
-        {layout?.bank && (
-          <mesh position={layout.bank.position} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[layout.bank.width, layout.bank.depth]} />
-            <meshBasicMaterial color="#233746" transparent opacity={0.48} />
-          </mesh>
-        )}
         {links.map(({ link, signal }) => {
           const lateral = link.lateralColumns
           const muted = lateral?.some((column) => !support.has(column)) ?? false
@@ -641,7 +423,7 @@ export default function ArchitectureScene({
             <Cable
               key={link.id}
               link={link}
-              muted={muted}
+              muted={muted || (!!(selected || hovered) && !incident && !signal)}
               highlighted={incident}
               projection={
                 highlightedInputId !== undefined &&
@@ -692,9 +474,13 @@ export default function ArchitectureScene({
             />
           )
         })}
-        <ProjectLabels labels={sceneLabels} elements={elements} />
-        <EffectComposer multisampling={0}>
-          <Bloom intensity={0.19} luminanceThreshold={0.66} mipmapBlur />
+        <ProjectLabels
+          labels={sceneLabels}
+          elements={elements}
+          blocks={blocks}
+        />
+        <EffectComposer multisampling={4}>
+          <Bloom intensity={0.31} luminanceThreshold={0.8} mipmapBlur />
         </EffectComposer>
       </Canvas>
       {error ? (
@@ -717,6 +503,7 @@ export default function ArchitectureScene({
               key={id}
               data-muted={muted}
               data-group={group}
+              data-label-id={id}
               data-cue={cue}
               style={
                 cue || color

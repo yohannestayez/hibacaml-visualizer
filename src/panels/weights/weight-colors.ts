@@ -1,7 +1,8 @@
+import { palette } from '@/scene/materials/palette'
 import type { CSSProperties } from 'react'
 
-export const positive = '#83eee0'
-export const negative = '#ff9992'
+export const positive = palette.cyan
+export const negative = palette.coral
 const zero = '#71869b'
 
 export const signColor = (value: number) =>

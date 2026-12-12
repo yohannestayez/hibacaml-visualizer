@@ -1,4 +1,5 @@
 import { Box, Crosshair } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { MathBlock, MathInline, MathProse } from '@/components/math/Math'
 import { lateralCounts } from '@/data/inference'
 import {
@@ -19,6 +20,7 @@ import {
   type Shell,
 } from '@/model/microcolumn'
 import {
+  algorithmEquations,
   dimensionMath,
   isMathSymbol,
   shapeMath,
@@ -91,6 +93,36 @@ function ComponentOverview({
         </details>
       )}
     </div>
+  )
+}
+
+function PredictionDetails() {
+  return (
+    <details className="inspector-disclosure">
+      <summary>How the prediction is combined</summary>
+      <p>
+        The mask bit <MathInline value={{ tex: 'm_i', text: 'mᵢ' }} /> marks
+        each column in the active support{' '}
+        <MathInline value={{ tex: 'S', text: 'S' }} />. The base path averages
+        their class scores.
+      </p>
+      <MathBlock value={algorithmEquations.base} />
+      <p>
+        Attention gives up to <MathInline value={dimensionMath('k')} /> eligible
+        columns a nonzero weight{' '}
+        <MathInline value={{ tex: '\\alpha_i', text: 'αᵢ' }} />. Ties respect
+        the limit. A column with zero attention still contributes to the base
+        average if its mask bit is on.
+      </p>
+      <MathBlock value={algorithmEquations.correction} />
+      <p>
+        The composer projects the weighted features{' '}
+        <MathInline value={{ tex: 'f_i', text: 'fᵢ' }} /> into a correction. Its
+        scale <MathInline value={dimensionMath('λ')} /> determines how much the
+        correction changes the scores before softmax.
+      </p>
+      <MathBlock value={algorithmEquations.probabilities} />
+    </details>
   )
 }
 
@@ -259,7 +291,7 @@ function ShellInspection({
               {kind === 'lateral'
                 ? 'The lateral inputs are summed before projection. The local skips enter after concatenation.'
                 : kind === 'kernel'
-                  ? 'The dashed loop shows feedback from the shell’s own latent state when predictive-coding settling is enabled.'
+                  ? 'The feedforward pass starts with zero latent state, so the recurrent term is zero. The dashed loop shows how this shell can use its own state during predictive-coding settling. Each new sample starts fresh.'
                   : 'The gated input tokens feed all four projections in parallel. Their outputs concatenate in shell order.'}
             </p>
           </div>
@@ -360,6 +392,11 @@ export function Inspector() {
   const { pendingSupport } = useInference()
   const playback = useTraining()
   const node = graph?.nodes.find(({ id }) => id === selected)
+  const body = useRef<HTMLDivElement>(null)
+  const tourRevision = useWorkspace((state) => state.tour?.revision)
+  useEffect(() => {
+    body.current?.scrollTo(0, 0)
+  }, [selected, tourRevision])
   if (!graph) return null
   if (!node) {
     return (
@@ -396,8 +433,8 @@ export function Inspector() {
     ? undefined
     : describeExampleSupport(graph, supportId, column?.id)
   const membership =
-    playback.main && column
-      ? playback.main.illustration.support.has(column.id)
+    playback.context && column
+      ? playback.context.support.has(column.id)
       : support?.membership
   const showSupport =
     node.id === 'router' || node.id === 'support-mask' || node.id === 'bank'
@@ -410,14 +447,19 @@ export function Inspector() {
   const members = graph.nodes.filter(({ group }) => group === node.id)
   const params = Object.entries(node.params)
   return (
-    <div className="panel-body inspector-detail">
+    <div ref={body} className="panel-body inspector-detail">
       <TourRouterComparison />
       <TrainingPanel />
       <div key={node.id}>
-        <div className="inspector-symbol" style={{ color: node.visual.color }}>
-          <Box size={20} strokeWidth={1.5} aria-hidden="true" />
+        <div className="inspector-title">
+          <div
+            className="inspector-symbol"
+            style={{ color: node.visual.color }}
+          >
+            <Box size={20} strokeWidth={1.5} aria-hidden="true" />
+          </div>
+          <h3>{node.label}</h3>
         </div>
-        <h3>{node.label}</h3>
         <ComponentOverview
           explanation={explanation}
           support={showSupport ? support : undefined}
@@ -428,68 +470,76 @@ export function Inspector() {
               : undefined
           }
         />
+        {hasColumnArchitecture(graph) &&
+          [
+            'base-logits',
+            'attention',
+            'composer',
+            'combined-logits',
+            'output',
+          ].includes(node.id) && <PredictionDetails />}
         <ShellInspection node={node} showRoles={hasColumnArchitecture(graph)} />
-        <h4 className="inspector-technical">Technical details</h4>
-        <dl className="node-details">
-          {column && (
+        <details className="inspector-disclosure inspector-technical">
+          <summary>Technical details</summary>
+          <dl className="node-details">
+            {column && (
+              <div>
+                <dt>Physical role</dt>
+                <dd>
+                  {owner !== node.id && columnLabel ? `${columnLabel} · ` : ''}
+                  {column.role}
+                </dd>
+              </div>
+            )}
+            {membership !== undefined && (
+              <div>
+                <dt>{playback.context?.maskLabel ?? 'Example support'}</dt>
+                <dd>
+                  {membership
+                    ? pendingSupport
+                      ? 'Included · mask pending'
+                      : 'Active'
+                    : 'Outside support'}
+                </dd>
+              </div>
+            )}
             <div>
-              <dt>Physical role</dt>
+              <dt>Type</dt>
               <dd>
-                {owner !== node.id && columnLabel ? `${columnLabel} · ` : ''}
-                {column.role}
+                <code>{node.type}</code>
               </dd>
             </div>
-          )}
-          {membership !== undefined && (
-            <div>
-              <dt>
-                {playback.main ? 'Live training mask' : 'Example support'}
-              </dt>
-              <dd>
-                {membership
-                  ? pendingSupport
-                    ? 'Included · mask pending'
-                    : 'Active'
-                  : 'Outside support'}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>Type</dt>
-            <dd>
-              <code>{node.type}</code>
-            </dd>
-          </div>
-          {node.outputShape.length > 0 && (
-            <div>
-              <dt>Output shape</dt>
-              <dd>
-                <MathInline value={shapeMath(node.outputShape)} />
-                <DimensionNotes axes={node.outputShape} />
-              </dd>
-            </div>
-          )}
-          {node.type === 'state' && (
-            <div>
-              <dt>Value source</dt>
-              <dd>Stored state</dd>
-            </div>
-          )}
-          {node.inputs.length > 0 && (
-            <div>
-              <dt>Inputs</dt>
-              <dd>
-                <InputList graph={graph} node={node} owners={owners} />
-              </dd>
-            </div>
-          )}
-          {members.length > 0 && (
-            <div>
-              <dt>Contains</dt>
-              <dd>{members.map(({ label }) => label).join(', ')}</dd>
-            </div>
-          )}
-        </dl>
+            {node.outputShape.length > 0 && (
+              <div>
+                <dt>Output shape</dt>
+                <dd>
+                  <MathInline value={shapeMath(node.outputShape)} />
+                  <DimensionNotes axes={node.outputShape} />
+                </dd>
+              </div>
+            )}
+            {node.type === 'state' && (
+              <div>
+                <dt>Value source</dt>
+                <dd>Stored state</dd>
+              </div>
+            )}
+            {node.inputs.length > 0 && (
+              <div>
+                <dt>Inputs</dt>
+                <dd>
+                  <InputList graph={graph} node={node} owners={owners} />
+                </dd>
+              </div>
+            )}
+            {members.length > 0 && (
+              <div>
+                <dt>Contains</dt>
+                <dd>{members.map(({ label }) => label).join(', ')}</dd>
+              </div>
+            )}
+          </dl>
+        </details>
         {openMicrocolumn !== node.id && <ScalingDetails node={node} />}
         {params.length > 0 && (
           <details className="inspector-disclosure">

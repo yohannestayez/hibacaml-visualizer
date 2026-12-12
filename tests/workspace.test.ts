@@ -10,15 +10,61 @@ const source = readFileSync(
   'utf8',
 )
 
-test('starts on Network in paused Explore with both panels open', () => {
+test('starts on Network in paused Explore with the graph open and Inspector closed', () => {
   const store = createWorkspaceStore()
   const state = store.getState()
   assert.deepEqual(state.view, { kind: 'network' })
   assert.equal(state.mode, 'explore')
   assert.deepEqual(state.timeline, { position: 0, isPlaying: false, speed: 1 })
-  assert.deepEqual(state.panels, { leftOpen: true, rightOpen: true })
+  assert.deepEqual(state.panels, { leftOpen: true, rightOpen: false })
   state.togglePlayback()
   assert(!store.getState().timeline.isPlaying)
+})
+
+test('the Inspector opens on selection and yields its dock to weights without losing the replay', () => {
+  const store = createWorkspaceStore()
+  loadInference(store)
+  const actions = store.getState()
+  actions.openColumn('col-04')
+  assert(store.getState().panels.rightOpen)
+  actions.setPanelOpen('rightOpen', false)
+  actions.previewTarget({ nodeId: 'col-04/k2' })
+  assert(!store.getState().panels.rightOpen)
+  actions.selectNode('col-04/pool')
+  assert(store.getState().panels.rightOpen)
+  const pool = {
+    kind: 'pool',
+    nodeId: 'col-04/pool',
+    inputId: 'input:col-04/pool:2',
+  } as const
+  actions.setWeightTarget(pool)
+  assert.deepEqual(store.getState().panels, {
+    leftOpen: true,
+    rightOpen: false,
+  })
+  actions.setWeightTarget({
+    ...store.getState().weightTarget!,
+    kind: 'pool',
+    inputId: 'input:col-04/pool:3',
+  })
+  actions.setWeightTarget(null)
+  assert(store.getState().panels.rightOpen)
+  actions.setPanelOpen('rightOpen', false)
+  actions.setWeightTarget(pool)
+  actions.setWeightTarget(null)
+  assert(!store.getState().panels.rightOpen)
+  actions.setMode('training')
+  const trial = store
+    .getState()
+    .training!.frames.find((frame) => frame.event.id === 'rollout')!
+  actions.seek(trial.start)
+  actions.openTrainingDetail(trial.event.detail!)
+  actions.openColumn('col-04')
+  actions.selectNode('col-04/pool')
+  actions.setWeightTarget(pool)
+  assert.equal(store.getState().trainingDetail?.id, trial.event.detail)
+  actions.setWeightTarget(null)
+  assert.equal(store.getState().trainingDetail?.id, trial.event.detail)
 })
 
 test('opens the fixture column and preserves its selection when returning to Network', () => {

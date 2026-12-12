@@ -1,0 +1,225 @@
+.training-chapters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.training-jumps {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 3px;
+}
+
+.training-jumps button {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  font-size: 12px;
+  border-color: transparent;
+  padding: 4px 9px;
+}
+
+.training-jumps button[aria-current='step'] {
+  color: var(--primary);
+  border-color: #69e4d033;
+  background: var(--mint-tint);
+}
+
+.training-caption small {
+  color: var(--primary);
+}
+
+.training-inspector {
+  display: grid;
+  min-width: 0;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.45;
+  font-size: 13px;
+  gap: 12px;
+}
+
+.training-inspector .training-kicker {
+  font-weight: 600;
+  color: var(--control);
+  font-size: 12px;
+}
+
+.training-inspector h3 {
+  margin-bottom: 0;
+}
+
+.training-facts {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  gap: 0;
+}
+
+.training-facts > div {
+  display: grid;
+  gap: 1px;
+}
+
+.training-facts dt {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.training-facts dd {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.training-detail {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  background: #141d28;
+}
+
+.training-detail-heading,
+.training-detail-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.training-detail-heading {
+  justify-content: space-between;
+}
+
+.training-detail-heading strong {
+  color: var(--primary);
+}
+
+.training-detail h4 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rollout-picker,
+.rollout-row,
+.training-router {
+  display: grid;
+  gap: 7px;
+}
+
+.rollout-row {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.rollout-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.rollout-grid button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  line-height: 1.25;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  gap: 5px;
+  padding: 7px 6px;
+  border-color: #303c4c;
+  background: var(--card);
+  transition:
+    background 150ms,
+    border-color 150ms;
+}
+
+.rollout-grid button:hover,
+.rollout-grid button[aria-pressed='true'] {
+  border-color: #c6abff;
+  background: var(--card);
+}
+
+.rollout-grid small {
+  color: var(--primary);
+  font-size: 9px;
+}
+
+.training-plot {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.training-plot svg {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0d131d;
+}
+
+.training-plot figcaption {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.training-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 9px;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.training-detail[data-trial] {
+  border-color: #ad94ff55;
+  background: #ad94ff0a;
+}
+.training-detail[data-trial] .training-detail-heading strong {
+  color: var(--control);
+}
+.training-detail-transport {
+  justify-content: space-between;
+}
+.training-jumps button:hover {
+  background: var(--accent);
+}
+.rollout-grid button span {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  min-height: 2.5em;
+}
+.rollout-grid button b {
+  font-weight: 600;
+  font-size: 14px;
+}
+.rollout-grid button[data-winner] {
+  background: var(--mint-tint);
+  border-color: #69e4d089;
+}
+.rollout-grid button[data-winner] b {
+  color: var(--primary);
+}
+.rollout-grid button:hover,
+.rollout-grid button:focus-visible {
+  background: #ad94ff12;
+  border-color: var(--control);
+}
+.rollout-row > strong {
+  font-size: 12px;
+  font-weight: 550;
+}

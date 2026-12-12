@@ -1,4 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, type ComponentRef } from 'react'
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react'
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import gsap from 'gsap'
@@ -36,24 +42,27 @@ function fit(
   outward: Vector3,
   padding: number,
   minDistance: number,
+  objects: Box3[] = [bounds],
 ) {
   const target = bounds.getCenter(new Vector3())
   const right = new Vector3(0, 1, 0).cross(outward).normalize()
   const up = outward.clone().cross(right)
   const halfFov = Math.tan((40 * Math.PI) / 360)
   let distance = minDistance
-  for (const x of [bounds.min.x, bounds.max.x]) {
-    for (const y of [bounds.min.y, bounds.max.y]) {
-      for (const z of [bounds.min.z, bounds.max.z]) {
-        const point = new Vector3(x, y, z).sub(target)
-        const room = Math.max(
-          Math.abs(point.dot(right)) / Math.max(0.3, aspect),
-          Math.abs(point.dot(up)),
-        )
-        distance = Math.max(
-          distance,
-          point.dot(outward) + (padding * room) / halfFov,
-        )
+  for (const object of objects) {
+    for (const x of [object.min.x, object.max.x]) {
+      for (const y of [object.min.y, object.max.y]) {
+        for (const z of [object.min.z, object.max.z]) {
+          const point = new Vector3(x, y, z).sub(target)
+          const room = Math.max(
+            Math.abs(point.dot(right)) / Math.max(0.3, aspect),
+            Math.abs(point.dot(up)),
+          )
+          distance = Math.max(
+            distance,
+            point.dot(outward) + (padding * room) / halfFov,
+          )
+        }
       }
     }
   }
@@ -62,6 +71,53 @@ function fit(
     target,
     distance,
   }
+}
+
+// Fitting the actual blocks avoids reserving empty corners for a wide,
+// shallow network. In portrait the long axis recedes into the scene.
+function overview(
+  layout: SceneLayout,
+  training: boolean,
+  aspect: number,
+  kind: View['kind'],
+) {
+  const bounds = sceneBounds(layout, training)
+  if (kind === 'column') {
+    bounds.max.y += 0.8
+    return fit(
+      bounds,
+      aspect,
+      new Vector3(0.24, 0.24, 1).normalize(),
+      1.21,
+      4.6,
+    )
+  }
+  const direction =
+    aspect < 0.82 ? new Vector3(1, 1.46, 0.34) : new Vector3(0.31, 1.12, 1)
+  const objects = layout.blocks
+    .filter((block) => training || !block.trainingOnly)
+    .map((block) => {
+      const box = new Box3()
+      includeBlock(box, block)
+      return box
+    })
+  if (layout.bank) {
+    const { width, depth, position } = layout.bank
+    objects.push(
+      new Box3().setFromCenterAndSize(
+        new Vector3(...position),
+        new Vector3(width, 0.36, depth),
+      ),
+    )
+  }
+  return fit(
+    bounds,
+    aspect,
+    direction.normalize(),
+    aspect < 0.82 ? 1.29 : 1.14,
+    4.6,
+    objects,
+  )
 }
 
 export function SceneCamera({
@@ -96,26 +152,34 @@ export function SceneCamera({
     aspect: number
     pose: Pose
   } | null>(null)
+  const previousAspect = useRef<number | null>(null)
   const aspect = width && height ? width / height : 1
   const base = useMemo(() => {
-    const direction = new Vector3(
-      0.24,
-      kind === 'network' ? 0.91 : 0.24,
-      1,
-    ).normalize()
-    const pose = fit(sceneBounds(compact), aspect, direction, 1.17, 4.6)
+    const pose = overview(compact, training, aspect, kind)
     return {
       position: pose.position.toArray(),
       target: pose.target.toArray(),
       distance: pose.distance,
     }
-  }, [compact, aspect, kind])
+  }, [compact, aspect, kind, training])
 
+  const [initial] = useState(() => {
+    if (kind !== 'column' || reduced || request?.kind === 'node') return base
+    const position = new Vector3(...base.position)
+    position
+      .sub(new Vector3(...base.target))
+      .multiplyScalar(1.15)
+      .add(new Vector3(...base.target))
+    return { ...base, position: position.toArray() }
+  })
+  const entering = useRef(initial !== base)
   useLayoutEffect(
     () => () => {
       motion.current?.kill()
+      handled.current = null
+      entering.current = true
     },
-    [base],
+    [],
   )
 
   useLayoutEffect(() => {
@@ -139,9 +203,17 @@ export function SceneCamera({
 
     const direction = current.position.clone().sub(current.target).normalize()
     const showing = expanded ?? compact
-    const pending = request !== null && handled.current !== request
+    const resized =
+      previousAspect.current !== null && previousAspect.current !== aspect
+    previousAspect.current = aspect
+    const pending = request !== null && (handled.current !== request || resized)
     let destination: Pose | undefined
-    let duration = 0.4
+    let duration = 0.55
+    if (entering.current) {
+      entering.current = false
+      destination = overview(compact, training, aspect, kind)
+      duration = 0.68
+    }
     if (pending) {
       if (
         (request.kind !== 'node' || request.nodeId === wantedId) &&
@@ -151,13 +223,7 @@ export function SceneCamera({
         return
       handled.current = request
       if (request.kind === 'frame') {
-        destination = fit(
-          sceneBounds(showing, training),
-          aspect,
-          direction,
-          1.17,
-          4.6,
-        )
+        destination = overview(showing, training, aspect, kind)
       } else {
         const available = showing.blocks.filter(
           ({ trainingOnly }) => training || !trainingOnly,
@@ -172,19 +238,30 @@ export function SceneCamera({
         if (!blocks.length) return
         const bounds = new Box3()
         for (const block of blocks) includeBlock(bounds, block)
-        bounds.expandByScalar(0.22)
+        const expandedFocus =
+          expanded && blocks.some((block) => block.node.id === wantedId)
+        bounds.expandByScalar(expandedFocus ? 0.3 : 0.22)
+        if (expandedFocus) {
+          bounds.max.z += 0.46
+          bounds.max.y += 0.24
+        }
         destination = fit(
           bounds,
           aspect,
           direction,
           1.27,
-          blocks.length === 1 && blocks[0].kind === 'tower' ? 3.8 : 2.9,
+          // Leave room around a selected tower for its lateral connections.
+          blocks.length === 1 && blocks[0].kind === 'tower' ? 7.6 : 3.4,
         )
       }
     } else if (changed && !expanded && !wantedId && saved.current) {
       destination = saved.current.pose
       saved.current = null
-      duration = 0.35
+      duration = 0.47
+    }
+    if (!destination && resized && !request) {
+      destination = overview(showing, training, aspect, kind)
+      duration = 0.25
     }
     if (!destination) return
     if (!expanded && !wantedId) saved.current = null
@@ -216,6 +293,7 @@ export function SceneCamera({
     expanded,
     graph,
     invalidate,
+    kind,
     reduced,
     request,
     shownId,
@@ -228,7 +306,7 @@ export function SceneCamera({
       <PerspectiveCamera
         ref={camera}
         makeDefault
-        position={base.position}
+        position={initial.position}
         fov={40}
         near={0.1}
         far={250}
@@ -236,7 +314,7 @@ export function SceneCamera({
       <OrbitControls
         ref={orbit}
         makeDefault
-        target={base.target}
+        target={initial.target}
         enableDamping={!reduced}
         minDistance={2.4}
         maxDistance={Math.max(28, base.distance * 2.25)}

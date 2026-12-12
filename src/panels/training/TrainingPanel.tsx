@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { MathBlock, MathInline } from '@/components/math/Math'
-import { shapeMath } from '@/model/notation'
+import { algorithmEquations, shapeMath } from '@/model/notation'
 import {
   candidates,
   boundaryScore,
@@ -132,8 +132,9 @@ function RolloutMatrix({ selected }: { selected?: string }) {
   return (
     <div className="rollout-picker">
       <p>
-        Each row shares a first update. Baseline and demotion-threshold settings
-        reuse one trajectory here. Their score rows retain separate φ penalties.
+        Each support shares its first optimizer update across all three
+        settings. The shell editor runs next. Baseline and demotion-threshold
+        settings share a trajectory here because demotion is audited separately.
       </p>
       {candidates.map((candidate) => (
         <div className="rollout-row" key={candidate.id}>
@@ -149,6 +150,7 @@ function RolloutMatrix({ selected }: { selected?: string }) {
               return (
                 <button
                   key={row.id}
+                  data-winner={row.id === rolloutWinner.id || undefined}
                   type="button"
                   aria-pressed={selected === row.id}
                   onClick={() =>
@@ -177,7 +179,8 @@ function RolloutScore({ id }: { id: string }) {
     <>
       <p>
         {row.candidate.label} · {row.phi.label}. Nonshared support{' '}
-        {supportLabel(row.candidate.support)}. Trajectory {row.trajectory}.
+        {supportLabel(row.candidate.support)}. The trial starts from the same
+        checkpoint and fit batch as the other settings for this support.
       </p>
       <Phi values={row.phi.values} />
       <Facts
@@ -191,6 +194,22 @@ function RolloutScore({ id }: { id: string }) {
           ['Rollout total', score(row.score)],
         ]}
       />
+      <details className="inspector-disclosure">
+        <summary>How the rollout is scored</summary>
+        <MathBlock value={algorithmEquations.rollout} />
+        <p>
+          The boundary objective combines current validation loss, weighted
+          worst-old and mixed-old losses, and the cost of switching support. The
+          shell penalty measures how far the resulting organization is from its
+          targets. The final term penalizes the sum of absolute changes from the
+          baseline shell settings.
+        </p>
+        <p>
+          The lowest total advances to reselection on the parent. The parent
+          adopts the accepted support and settings while retaining its own
+          weights.
+        </p>
+      </details>
     </>
   )
 }
@@ -234,11 +253,47 @@ function ShellEditView({
   frame: TrainingFrame
   trial: boolean
 }) {
-  const { edit, tone } = frame.event
+  const { edit, tone, audit } = frame.event
   if (!edit) return null
   const shellLabel = (name: string) => name.replace(/^tier/, 'Tier ')
   return (
     <>
+      {audit && (
+        <>
+          <Facts
+            rows={[
+              [
+                'Representative pair',
+                `Kernel ↔ Tier 1 · neuron ${String.fromCharCode(65 + audit.slot)}`,
+              ],
+              [
+                'Specificity > eligibility threshold',
+                `${score(audit.specificity)} > ${score(audit.eligibility)}`,
+              ],
+              ['Baseline objective', score(audit.baseline)],
+              ['Candidate objective', score(audit.candidate)],
+              ['Audited gain', score(audit.gain)],
+              ['Acceptance margin', score(audit.margin)],
+              [
+                'Decision',
+                audit.accepted
+                  ? 'Accepted · install best pair'
+                  : 'Rejected · discard trial',
+              ],
+            ]}
+          />
+          <details className="inspector-disclosure">
+            <summary>How the exchange is audited</summary>
+            <MathBlock value={algorithmEquations.exchange} />
+            <p>
+              Specificity qualifies a pair for testing. Compare the boundary
+              objective plus shell penalty before and after exchanging the pair
+              on a copy. Only the best eligible gain strictly above the margin
+              permits installation. Equality keeps the baseline.
+            </p>
+          </details>
+        </>
+      )}
       <Facts
         rows={[
           [
@@ -247,7 +302,11 @@ function ShellEditView({
           ],
           ['Before', edit.before],
           [
-            trial || tone !== 'write' ? 'Proposed change' : 'Applied change',
+            tone !== 'write'
+              ? 'Proposed change'
+              : trial
+                ? 'Applied on the trial copy'
+                : 'Applied change',
             edit.after,
           ],
           ['Parameter fields', edit.fields.join(' · ')],
@@ -293,8 +352,11 @@ function EpochEvidence({ frame }: { frame: TrainingFrame }) {
     return (
       <Facts
         rows={[
-          ['Current', supportLabel(committedSupport)],
-          ['Proposed', supportLabel(finalSupport)],
+          ['Before audit', supportLabel(committedSupport)],
+          [
+            event.id === 'swap-commit' ? 'Accepted' : 'Proposed',
+            supportLabel(finalSupport),
+          ],
           [
             'Penalized objective',
             `${score(localAudit.before)} → ${score(localAudit.after)}`,
@@ -309,13 +371,36 @@ function EpochEvidence({ frame }: { frame: TrainingFrame }) {
     )
   if (event.id.endsWith(':loss'))
     return (
-      <Facts
-        rows={[
-          ['Main loss', 'Class prediction against supplied training targets'],
-          ['Auxiliary losses', 'Intermediate and global heads plus agreement'],
-          ['Composer terms', 'Regularization of its attention behavior'],
-        ]}
-      />
+      <>
+        <Facts
+          rows={[
+            ['Main loss', 'Class prediction against supplied training targets'],
+            [
+              'Mid-level loss',
+              'Each regional distribution is scored against its own target.',
+            ],
+            [
+              'Global loss',
+              'The parallel global head predicts the overall class from the same mean features.',
+            ],
+            [
+              'Agreement',
+              'Penalize the squared difference between the mean mid-level prediction and the global prediction.',
+            ],
+            ['Composer terms', 'Regularization of its attention behavior'],
+          ]}
+        />
+        <details className="inspector-disclosure">
+          <summary>Training objective</summary>
+          <MathBlock value={algorithmEquations.loss} />
+          <p>
+            The three coefficients weight the mid-level, global and agreement
+            losses. Both auxiliary heads learn from the mean features of the
+            active columns. Their predictions guide training while the main
+            readout supplies the final classes.
+          </p>
+        </details>
+      </>
     )
   if (event.id.endsWith(':precision'))
     return (
@@ -337,7 +422,7 @@ function EpochEvidence({ frame }: { frame: TrainingFrame }) {
           ['Shape example', <MathInline value={shapeMath(['D_col', 'd_s'])} />],
           [
             'Update display',
-            'Amber indicates permitted writes. Outside-support column parameters stay fixed.',
+            'Amber marks permitted writes. The column mask restricts column parameters. The composer and both hierarchy heads also receive updates.',
           ],
         ]}
       />
@@ -346,7 +431,7 @@ function EpochEvidence({ frame }: { frame: TrainingFrame }) {
 }
 
 export function TrainingPanel() {
-  const { run, main, at, detail } = useTraining()
+  const { run, main, at, detail, context } = useTraining()
   const detailId = useWorkspace((state) => state.trainingDetail?.id)
   const guided = useWorkspace((state) => state.tour !== null)
   const detailPlaying = useWorkspace((state) => state.trainingDetail?.playing)
@@ -396,7 +481,7 @@ export function TrainingPanel() {
     window.addEventListener('keydown', escape, true)
     return () => window.removeEventListener('keydown', escape, true)
   }, [detailId, guided])
-  if (!run || !main || !at) return null
+  if (!run || !main || !at || !context) return null
 
   const event = at.event
   const row = detailId && rolloutRows.find(({ id }) => id === detailId)
@@ -415,25 +500,25 @@ export function TrainingPanel() {
         Illustrative · {trainingChapters[workshop]}
       </p>
       <h3 id="training-event-heading" tabIndex={-1}>
-        {main.event.label}
+        {detail && !row ? trainingChapters[workshop] : main.event.label}
       </h3>
-      <p>{main.event.caption}</p>
+      {!detail && <p>{main.event.caption}</p>}
       <Facts
         rows={[
           [
             'Committed nonshared support',
-            main.state.committed
-              ? supportLabel(main.state.committed)
+            context.committed
+              ? supportLabel(context.committed)
               : 'Task B · pending',
           ],
-          ['Certificate revision', main.state.certificateRevision],
-          ['Saved Router entries', main.state.bank.length],
+          ['Certificate revision', at.state.certificateRevision],
+          ['Saved Router entries', at.state.bank.length],
         ]}
       />
       {detail && detailId ? (
-        <div className="training-detail">
+        <div className="training-detail" data-trial={inTrial || undefined}>
           <div className="training-detail-heading">
-            <strong>{row ? 'Trial copy' : 'Event replay'}</strong>
+            <strong>{context.scope}</strong>
             <Button
               ref={closeButton}
               type="button"
@@ -526,7 +611,9 @@ export function TrainingPanel() {
         <Phi values={rolloutWinner.phi.values} />
       )}
       {event.edit && <ShellEditView frame={at} trial={inTrial} />}
-      {workshop === 'epochs' && <EpochEvidence frame={at} />}
+      {(workshop === 'epochs' || event.id.endsWith(':loss')) && (
+        <EpochEvidence frame={at} />
+      )}
       {(showFormation || route || ['freeze', 'append'].includes(event.id)) && (
         <div className="training-router">
           {showFormation || route || event.id === 'append' ? (

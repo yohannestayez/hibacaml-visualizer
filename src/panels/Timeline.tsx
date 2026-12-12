@@ -1,6 +1,14 @@
 import { useEffect, useRef } from 'react'
 import gsap from 'gsap'
-import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
+import {
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Compass,
+  Workflow,
+  GraduationCap,
+} from 'lucide-react'
 import { MathInline } from '@/components/math/Math'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
@@ -14,10 +22,10 @@ import { useTraining } from '@/store/use-training'
 import { useWorkspace, workspaceStore } from '@/store/use-workspace'
 import { playbackSpeeds, type PlaybackSpeed } from '@/store/workspace-store'
 
-const modes: { value: Mode; label: string }[] = [
-  { value: 'explore', label: 'Explore' },
-  { value: 'inference', label: 'Inference' },
-  { value: 'training', label: 'Training' },
+const modes: { value: Mode; label: string; icon: typeof Compass }[] = [
+  { value: 'explore', label: 'Explore', icon: Compass },
+  { value: 'inference', label: 'Inference', icon: Workflow },
+  { value: 'training', label: 'Training', icon: GraduationCap },
 ]
 
 export function Timeline() {
@@ -88,12 +96,13 @@ export function Timeline() {
   return (
     <footer
       className="timeline"
+      data-mode={mode}
       data-tour={!!tour || undefined}
       aria-label="Timeline"
     >
       <div className="timeline-controls">
         <div className="segmented mode-control" role="group" aria-label="Mode">
-          {modes.map(({ value, label }) => (
+          {modes.map(({ value, label, icon: Icon }) => (
             <Button
               key={value}
               type="button"
@@ -102,81 +111,114 @@ export function Timeline() {
               aria-pressed={mode === value}
               onClick={() => setMode(value)}
             >
+              <Icon aria-hidden="true" />
               {label}
             </Button>
           ))}
         </div>
-        <div className="transport" role="group" aria-label="Playback">
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Previous step"
-            disabled={previous === undefined}
-            onClick={() => step(-1)}
-          >
-            <SkipBack />
-          </Button>
-          {!tour && (
-            <Button
-              type="button"
-              size="icon-sm"
-              className="play-button"
-              aria-label={
-                isPlaying ? 'Pause' : detail ? 'Resume training run' : 'Play'
-              }
-              disabled={unavailable}
-              onClick={togglePlayback}
-            >
-              {isPlaying ? <Pause /> : <Play />}
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Next step"
-            disabled={next === undefined}
-            onClick={() => step(1)}
-          >
-            <SkipForward />
-          </Button>
-        </div>
-        <div className="timeline-progress">
-          <Slider
-            value={[Math.round(position * 1000)]}
-            min={0}
-            max={1000}
-            disabled={unavailable}
-            thumbLabel="Timeline position"
-            thumbValueText={
-              phase
-                ? `${phase.label}, ${Math.round(position * 100)}%`
-                : main?.event.label
-            }
-            onValueChange={([value]) => seek(value / 1000)}
-          />
-        </div>
-        <label className="speed-control">
-          <span className="sr-only">Playback speed</span>
-          <select
-            value={speed}
-            disabled={unavailable}
-            onChange={(event) => {
-              const value = Number(event.currentTarget.value)
-              const speed = playbackSpeeds.find(
-                (entry): entry is PlaybackSpeed => entry === value,
-              )
-              if (speed !== undefined) setSpeed(speed)
-            }}
-          >
-            {playbackSpeeds.map((value) => (
-              <option key={value} value={value}>
-                {value}×
-              </option>
-            ))}
-          </select>
-        </label>
+        {mode === 'explore' ? (
+          <div className="explore-legend" aria-label="Scene legend">
+            <span>
+              <i />
+              Active column
+            </span>
+            <span>
+              <i />
+              Outside support
+            </span>
+            <span>
+              <i />
+              Control
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="transport" role="group" aria-label="Playback">
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Previous step"
+                disabled={previous === undefined}
+                onClick={() => step(-1)}
+              >
+                <SkipBack />
+              </Button>
+              {!tour && (
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  className="play-button"
+                  aria-label={
+                    isPlaying
+                      ? 'Pause'
+                      : detail
+                        ? 'Resume training run'
+                        : 'Play'
+                  }
+                  disabled={unavailable}
+                  onClick={togglePlayback}
+                >
+                  {isPlaying ? <Pause /> : <Play />}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Next step"
+                disabled={next === undefined}
+                onClick={() => step(1)}
+              >
+                <SkipForward />
+              </Button>
+            </div>
+            <div className="timeline-progress">
+              <div className="timeline-ticks" aria-hidden="true">
+                {steps.map(({ id, start }) => (
+                  <i
+                    key={id}
+                    data-current={id === active}
+                    style={{ left: start * 100 + '%' }}
+                  />
+                ))}
+              </div>
+              <Slider
+                value={[Math.round(position * 1000)]}
+                min={0}
+                max={1000}
+                disabled={unavailable}
+                thumbLabel="Timeline position"
+                thumbValueText={
+                  phase
+                    ? `${phase.label}, ${Math.round(position * 100)}%`
+                    : main?.event.label
+                }
+                onValueChange={([value]) => seek(value / 1000)}
+              />
+            </div>
+            <label className="speed-control">
+              <span className="sr-only">Playback speed</span>
+              <select
+                value={speed}
+                disabled={unavailable}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value)
+                  const speed = playbackSpeeds.find(
+                    (entry): entry is PlaybackSpeed => entry === value,
+                  )
+                  if (speed !== undefined) setSpeed(speed)
+                }}
+              >
+                {playbackSpeeds.map((value) => (
+                  <option key={value} value={value}>
+                    {value}×
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
       </div>
       {run && !tour && (
         <div className="training-chapters">
@@ -224,32 +266,32 @@ export function Timeline() {
           </Button>
         </div>
       )}
-      <div
-        className="timeline-events"
-        ref={events}
-        aria-label="Illustrative sequence"
-      >
-        {steps.map(({ id, label, start }) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={id === active ? 'step' : undefined}
-            onClick={() => seek(start)}
-          >
-            <span aria-hidden="true" />
-            {label}
-          </button>
-        ))}
-        {unavailable && (
-          <p>
-            {mode === 'inference'
-              ? 'Forward-pass walkthrough unavailable for this graph.'
-              : mode === 'training'
-                ? 'Training replay unavailable for this graph.'
-                : 'Switch to Inference or Training to play the example sequence.'}
-          </p>
-        )}
-      </div>
+      {mode !== 'explore' && (
+        <div
+          className="timeline-events"
+          ref={events}
+          aria-label="Illustrative sequence"
+        >
+          {steps.map(({ id, label, start }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={id === active ? 'step' : undefined}
+              onClick={() => seek(start)}
+            >
+              <span aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+          {unavailable && (
+            <p>
+              {mode === 'inference'
+                ? 'Forward-pass walkthrough unavailable for this graph.'
+                : 'Training replay unavailable for this graph.'}
+            </p>
+          )}
+        </div>
+      )}
       {phase && !tour && (
         <div
           className="timeline-caption"
@@ -273,15 +315,15 @@ export function Timeline() {
           </div>
         </div>
       )}
-      {main && !tour && (
+      {main && at && !tour && (
         <div
           className="timeline-caption training-caption"
           role="status"
           aria-atomic="true"
-          data-training-event={main.event.id}
+          data-training-event={at.event.id}
         >
           <div className="timeline-caption-heading">
-            <strong>{main.event.label}</strong>
+            <strong>{at.event.label}</strong>
             <span>
               Illustrative ·{' '}
               {epoch
@@ -289,7 +331,7 @@ export function Timeline() {
                 : trainingChapters[main.event.chapter]}
             </span>
           </div>
-          <p>{main.event.caption}</p>
+          <p>{at.event.caption}</p>
           {detail && <small>Run paused for detail</small>}
         </div>
       )}

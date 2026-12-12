@@ -68,7 +68,10 @@ export function TourStrip() {
   const stopId = stop?.id
   const active = !!stop
   useEffect(() => {
-    if (stopId) heading.current?.focus({ preventScroll: true })
+    if (stopId && heading.current) {
+      heading.current.parentElement?.scrollTo(0, 0)
+      heading.current.focus({ preventScroll: true })
+    }
   }, [stopId])
 
   useEffect(() => {
@@ -104,6 +107,11 @@ export function TourStrip() {
       id="architecture-tour"
       aria-label="Guided tour"
     >
+      <div className="tour-progress-line" aria-hidden="true">
+        <span
+          style={{ width: ((tour.index + 1) / tour.stops.length) * 100 + '%' }}
+        />
+      </div>
       <div className="tour-navigation">
         <label className="tour-picker">
           <span className="sr-only">Tour chapter</span>

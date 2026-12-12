@@ -1,0 +1,59 @@
+button[data-slot='button'] {
+  font-size: 13px;
+  letter-spacing: -0.012em;
+  transition:
+    color 140ms,
+    background-color 140ms,
+    border-color 140ms,
+    box-shadow 140ms;
+}
+button[data-size='xs'] {
+  font-size: 12px;
+}
+button[data-variant='default'] {
+  font-weight: 620;
+  box-shadow:
+    inset 0 1px #ffffff30,
+    0 2px 6px #0002;
+}
+button[data-variant='default']:hover {
+  background: #8aefdd;
+}
+button[data-variant='outline'] {
+  background: var(--card);
+  border-color: #303b49;
+}
+button[data-variant='outline']:hover {
+  background: var(--accent);
+  border-color: #475769;
+}
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: max-content;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #090d13;
+}
+.segmented button {
+  color: var(--muted-foreground);
+}
+.segmented button[aria-pressed='true'] {
+  background: #222c39;
+  color: var(--foreground);
+  box-shadow:
+    inset 0 0 0 1px #ffffff0d,
+    0 1px 3px #0004;
+}
+.segmented button[aria-pressed='true'] svg {
+  color: var(--primary);
+}
+select {
+  color-scheme: dark;
+}
+select:hover {
+  border-color: #526075;
+}

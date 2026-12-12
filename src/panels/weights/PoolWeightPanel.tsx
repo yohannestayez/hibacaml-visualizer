@@ -33,7 +33,7 @@ export default function PoolWeightPanel({
   onProjection: (inputId: string) => void
   onClose: () => void
 }) {
-  const { main, detail, at } = useTraining()
+  const { context, at } = useTraining()
   const [showChange, setShowChange] = useState(false)
   const [pinned, setPinned] = useState<Cell>({ row: 0, column: 0 })
   const [preview, setPreview] = useState<Cell | null>(null)
@@ -54,14 +54,7 @@ export default function PoolWeightPanel({
   const focused = preview ?? pinned
   const column = matrix.columns[focused.column]
   const feature = matrix.features[focused.row]
-  const status =
-    detail && main?.event.chapter === 'teacher'
-      ? 'Trial copy'
-      : detail
-        ? 'Event replay'
-        : at
-          ? 'Live training example'
-          : 'Starting checkpoint'
+  const status = context?.scope ?? 'Starting checkpoint'
 
   return (
     <WeightFrame
@@ -115,6 +108,20 @@ export default function PoolWeightPanel({
         ))}
       </div>
       <p className="pool-event-note">{poolEventDescription(pool, at)}</p>
+      <Readout
+        title={`${feature.label} → Pooled feature ${column.label}`}
+        note={
+          preview
+            ? 'Preview · select a cell to keep it'
+            : 'Selected coefficient'
+        }
+      >
+        <Readings
+          label="Projection weight"
+          before={column.before[focused.row]}
+          after={column.after[focused.row]}
+        />
+      </Readout>
       <p className="weights-context">
         Rows sample token positions and shell channels. Columns sample pooled
         output features.
@@ -157,20 +164,6 @@ export default function PoolWeightPanel({
           scale={scale}
         />
       </div>
-      <Readout
-        title={`${feature.label} → Pooled feature ${column.label}`}
-        note={
-          preview
-            ? 'Preview · select a cell to keep it'
-            : 'Selected coefficient'
-        }
-      >
-        <Readings
-          label="Projection weight"
-          before={column.before[focused.row]}
-          after={column.after[focused.row]}
-        />
-      </Readout>
       <p className="pool-scale">
         Fixed {showChange ? 'change' : 'weight'} scale{' '}
         <MathInline value={{ tex: `\\pm ${scale}`, text: `±${scale}` }} />

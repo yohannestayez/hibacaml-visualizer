@@ -13,7 +13,7 @@ npm run dev
 
 Open the local URL printed by Vite. Switch **Example support** between **Adaptive allocation** and **Reserve inclusion**. Five columns are active in either example. All 20 physical columns stay in place. Select a tower in **Network** to see its lateral links. Open **Column** to inspect its B, K₁, K₂, and L microcolumns and feature pool in the same canvas.
 
-Drag to orbit or scroll to zoom. The **Graph** and **Inspector** buttons toggle the side panels. **Training** reveals the teacher and auxiliary heads.
+The desktop workspace opens with the graph beside the model. Selecting a component opens the Inspector. On small screens, open either drawer with **Graph** or **Inspector**. Drag to orbit or scroll to zoom. **Training** reveals the teacher and auxiliary heads.
 
 In **Column**, click B, K₁, K₂, or L in the scene or use the chevron on its graph card to open it in place. **Anatomy** shows the kernel and three tiers with representative neurons. **Computation** shows the four parallel projections, plus the recurrence or skip paths where applicable. Select a shell in the scene or inspector to see its symbolic width. Click the open block, use the close button, or press **Escape** to collapse it.
 
@@ -43,11 +43,17 @@ Switch to **Training** for an illustrative teacher-first run. The timeline follo
 
 Open **Training details** to inspect the search score terms, select any support and shell-setting pair in the rollout matrix, or replay a batch or shell edit. A detail pauses the main run and has its own controls. Cyan marks forward signals, dashed coral marks backward gradients, amber marks writes, and violet outlines indicate a candidate or routing preview. Trial previews leave the committed support intact.
 
+The teacher commits a support at the task boundary. Each training batch reuses that mask until an accepted support revision. The two hierarchy heads read the same mean of the active features in parallel. Expand **Training objective** at the loss step to see how their losses and agreement enter the objective.
+
+For each candidate support, the three illustrated settings share the first optimizer update. The example promotion gap of 0.09 clears the baseline margin of 0.08 and falls below the raised margin of 0.10. The demotion threshold affects a separate audit, so the baseline and demotion-threshold rows reuse a trajectory with separate penalties.
+
+In **Audit a one-column swap**, the proposal previews Column 12 in place of 09. The replay shows the revised mask at commitment. Closing the detail restores the main cursor. The outward exchange audit instead tests neuron pairs on copies under a fixed support. Specificity determines eligibility, and only the best gain strictly above the margin permits a live exchange.
+
 At the end, the Router fits a deterministic toy point cloud, saves prototypes under Task B’s final support, and compares a fresh sample with both saved supports. The training example does not alter the Inference support chooser or the guided tour.
 
 ## Neuron weights
 
-Open a microcolumn and choose **Inspect weights** below **Anatomy** and **Computation**. The view uses your selected neuron or starts with the first representative neuron in the current shell. The dense matrix shows representative input features and destination neurons. Its selected column fans out into the neuron’s incoming connections. K stages also have a separate **Recurrent** view. Switch between **Weight** and **Change** to compare signed values on a fixed scale.
+Open a microcolumn and choose **Inspect weights** below **Anatomy** and **Computation**. The weight panel uses the Inspector’s space. Closing it restores the preceding panel arrangement. The view uses your selected neuron or starts with the first representative neuron in the current shell. The dense matrix shows representative input features and destination neurons. Its selected column fans out into the neuron’s incoming connections. K stages also have a separate **Recurrent** view. Switch between **Weight** and **Change** to compare signed values on a fixed scale.
 
 In Training, the weight view follows the current event or trial detail. It shows the before, after, and change for an input weight, bias, log precision, and precision gate. Accepted shell exchanges can be inspected from either partner. The values are deterministic and illustrative. The schematic dimensions remain symbolic.
 
@@ -85,7 +91,7 @@ Run `npm run build`, then use `npm run preview` to verify the production app loc
 
 Edit [the schematic profile](scripts/generate-architecture.ts) and run `npm run graph:generate` to update the [default graph](src/model/fixtures/hibacaml-architecture.json). The [shared topology](scripts/twenty-column-architecture.ts) also generates the [Split-MNIST regression fixture](src/model/fixtures/split-mnist-class-il.json) through `npm run graph:generate:split-mnist`.
 
-The scene’s cables show operation dependencies. A later weight view can open a recorded projection from a selected operation or shell and encode individual connection weights by sign and magnitude.
+The scene’s cables show operation dependencies. The two weight panels show illustrative coefficients and event-by-event changes. **How the prediction is combined** in the Inspector explains the base readout, bounded top-k composer attention, and final class probabilities.
 
 ## Checks
 

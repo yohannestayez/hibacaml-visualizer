@@ -1,10 +1,10 @@
 import type { Edit } from '@/data/training/replay'
-import { useMemo, useRef, useState } from 'react'
-import { animated } from '@react-spring/three'
-import { Edges, Instance, Instances, Line, RoundedBox } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { useMemo } from 'react'
+import { animated, useSpring } from '@react-spring/three'
+import { Edges, Line, RoundedBox } from '@react-three/drei'
+
 import { useReducedMotion } from 'motion/react'
-import { Shape, Vector3, type Group } from 'three'
+
 import {
   shellWindows,
   toneColors,
@@ -21,13 +21,11 @@ import {
   type ShellId,
 } from '@/model/microcolumn'
 import { useWorkspace, workspaceStore } from '@/store/use-workspace'
-import { shouldPickSlots } from '../slot-detail'
+import { ShellAssembly } from './ShellAssembly'
 import { ScenePulses } from '../flow/ScenePulses'
 import { useBlockGlow } from './use-block-glow'
 
 const front = 0.42
-const startAngle = 0.17
-const endAngle = 5.75
 
 function CompactGlyph({
   kind,
@@ -91,256 +89,6 @@ function CompactGlyph({
       color={color}
       lineWidth={1.3}
     />
-  )
-}
-
-function shellRadii(radius: number, index: number) {
-  return [
-    [0, 0.28],
-    [0.34, 0.48],
-    [0.55, 0.7],
-    [0.77, 0.93],
-  ][index].map((fraction) => fraction * radius)
-}
-
-function ShellBand({
-  nodeId,
-  shell,
-  index,
-  radius,
-  selected,
-  channel,
-  pickSlots,
-  cue,
-  edit,
-}: {
-  nodeId: string
-  shell: Shell
-  index: number
-  radius: number
-  selected: boolean
-  channel: number | null
-  pickSlots: boolean
-  cue?: Tone
-  edit?: Edit
-}) {
-  const hover = useWorkspace((state) =>
-    state.hoveredTarget?.nodeId === nodeId &&
-    state.hoveredTarget.shell === shell.id
-      ? state.hoveredTarget
-      : null,
-  )
-  const { previewTarget, clearPreview, selectShell, selectSlot } =
-    workspaceStore.getState()
-  const shellTarget = { nodeId, shell: shell.id }
-  const [inner, outer] = shellRadii(radius, index)
-  const isKernel = shell.id === 'kernel'
-  const shape = useMemo(() => {
-    const outline = new Shape()
-    outline.absarc(0, 0, outer, startAngle, endAngle, false)
-    outline.lineTo(inner * Math.cos(endAngle), inner * Math.sin(endAngle))
-    outline.absarc(0, 0, inner, endAngle, startAngle, true)
-    outline.closePath()
-    return outline
-  }, [inner, outer])
-  const extrusion = useMemo(
-    () => ({ depth: 0.058, bevelEnabled: false, curveSegments: 32 }),
-    [],
-  )
-  const markerRadius = isKernel ? outer * 0.61 : (inner + outer) / 2
-  return (
-    <group
-      onClick={(event) => {
-        event.stopPropagation()
-        if (event.delta <= 4) selectShell(nodeId, shell.id)
-      }}
-      onPointerOver={(event) => {
-        event.stopPropagation()
-        previewTarget(shellTarget)
-      }}
-      onPointerOut={() => clearPreview(shellTarget)}
-    >
-      {isKernel ? (
-        <mesh position={[0, 0, front + 0.028]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[outer, outer, 0.06, 48]} />
-          <meshStandardMaterial
-            color={selected ? '#345f58' : '#1b3441'}
-            emissive={cue ? toneColors[cue] : shell.color}
-            emissiveIntensity={
-              cue ? 0.23 : selected ? 0.17 : hover ? 0.115 : 0.045
-            }
-          />
-        </mesh>
-      ) : (
-        <mesh position={[0, 0, front]}>
-          <extrudeGeometry args={[shape, extrusion]} />
-          <meshStandardMaterial
-            color={selected ? '#344c62' : '#1b2e40'}
-            emissive={cue ? toneColors[cue] : shell.color}
-            emissiveIntensity={
-              cue ? 0.24 : selected ? 0.19 : hover ? 0.115 : 0.035
-            }
-          />
-        </mesh>
-      )}
-      <Instances limit={shell.width} range={shell.width}>
-        <sphereGeometry args={[radius * 0.039, 12, 8]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          emissive={shell.color}
-          emissiveIntensity={selected ? 0.27 : 0.09}
-          metalness={0.12}
-          roughness={0.4}
-        />
-        {Array.from({ length: shell.width }, (_, slot) => {
-          const slotChannel = shell.start + slot
-          const editMarker =
-            edit &&
-            ((edit.shell === shell.id &&
-              (slot === 0 ||
-                (slot === 1 && edit.label === 'Same-tier inhibition'))) ||
-              (edit.partner === shell.id && slot === 0))
-          const pruned =
-            editMarker &&
-            cue === 'write' &&
-            edit?.label === 'Outside-in pruning'
-          const active = selected && channel === slotChannel
-          const over = pickSlots && hover?.channel === slotChannel
-          const target = { ...shellTarget, channel: slotChannel }
-          const angle = isKernel
-            ? (slot * Math.PI * 2) / shell.width
-            : startAngle +
-              ((slot + 0.5) / shell.width) * (endAngle - startAngle)
-          return (
-            <Instance
-              key={slot}
-              color={
-                pruned
-                  ? '#607282'
-                  : editMarker
-                    ? cue === 'write'
-                      ? '#f2bc73'
-                      : '#c6abff'
-                    : active || over
-                      ? '#e9fff6'
-                      : shell.color
-              }
-              scale={
-                pruned
-                  ? 0.65
-                  : editMarker || active
-                    ? 1.42
-                    : over
-                      ? 1.31
-                      : pickSlots
-                        ? 1.08
-                        : 1
-              }
-              position={[
-                markerRadius * Math.cos(angle),
-                markerRadius * Math.sin(angle),
-                front + 0.083,
-              ]}
-              onClick={
-                pickSlots
-                  ? (event) => {
-                      event.stopPropagation()
-                      if (event.delta <= 4)
-                        selectSlot(nodeId, shell.id, slotChannel)
-                    }
-                  : undefined
-              }
-              onPointerOver={
-                pickSlots
-                  ? (event) => {
-                      event.stopPropagation()
-                      previewTarget(target)
-                    }
-                  : undefined
-              }
-              onPointerOut={pickSlots ? () => clearPreview(target) : undefined}
-            />
-          )
-        })}
-      </Instances>
-    </group>
-  )
-}
-
-function Anatomy({
-  nodeId,
-  shells,
-  radius,
-  selected,
-  channel,
-  cue,
-  edit,
-}: {
-  nodeId: string
-  shells: Shell[]
-  radius: number
-  selected: ShellId
-  channel: number | null
-  cue?: Tone
-  edit?: Edit
-}) {
-  const group = useRef<Group>(null)
-  const detail = useRef(false)
-  const [pickSlots, setPickSlots] = useState(false)
-  const ends = useMemo(() => Array.from({ length: 4 }, () => new Vector3()), [])
-  useFrame(({ camera, size }) => {
-    const anchor = group.current
-    if (!anchor) return
-    const span = radius * 0.93
-    const offsets = [
-      [-span, 0],
-      [span, 0],
-      [0, -span],
-      [0, span],
-    ]
-    anchor.updateWorldMatrix(true, false)
-    ends.forEach((point, i) =>
-      point
-        .set(offsets[i][0], offsets[i][1], front)
-        .applyMatrix4(anchor.matrixWorld)
-        .project(camera),
-    )
-    const pixels = (a: Vector3, b: Vector3) =>
-      Math.hypot(
-        ((a.x - b.x) * size.width) / 2,
-        ((a.y - b.y) * size.height) / 2,
-      )
-    const close = shouldPickSlots(
-      detail.current,
-      Math.min(pixels(ends[0], ends[1]), pixels(ends[2], ends[3])),
-    )
-    if (close === detail.current) return
-    detail.current = close
-    setPickSlots(close)
-    if (!close) {
-      const state = workspaceStore.getState()
-      const target = state.hoveredTarget
-      if (target?.nodeId === nodeId && target.channel !== undefined)
-        state.clearPreview(target)
-    }
-  })
-  return (
-    <group ref={group}>
-      {shells.map((shell, index) => (
-        <ShellBand
-          key={shell.id}
-          nodeId={nodeId}
-          shell={shell}
-          index={index}
-          radius={radius}
-          selected={shell.id === selected}
-          channel={channel}
-          pickSlots={pickSlots}
-          cue={cue}
-          edit={edit}
-        />
-      ))}
-    </group>
   )
 }
 
@@ -477,6 +225,25 @@ function Computation({
                 emissiveIntensity={cue ? 0.29 : current ? 0.23 : 0.055}
               />
             </RoundedBox>
+            <group position={vertex(-0.31, y)}>
+              {[-1, 0, 1].map((offset) => (
+                <mesh
+                  key={offset}
+                  position={[offset * radius * 0.13, 0, 0.045]}
+                >
+                  <boxGeometry args={[0.045, radius * 0.1, 0.01]} />
+                  <meshBasicMaterial color={shell.color} />
+                </mesh>
+              ))}
+            </group>
+            <mesh position={vertex(0.66, y)}>
+              <boxGeometry args={[radius * 0.1, radius * 0.13, 0.07]} />
+              <meshStandardMaterial
+                color={shell.color}
+                emissive={shell.color}
+                emissiveIntensity={0.24}
+              />
+            </mesh>
             {kind === 'kernel' && (
               <Line
                 points={[
@@ -547,7 +314,18 @@ export function MicrocolumnBlock({
   const detail = focus?.nodeId === node.id ? focus.detail : 'anatomy'
   const color = node.visual.color
   const expanded = reveal > 0.26
-  const cutawayScale = 0.62 + 0.38 * reveal
+  const cutawayScale = 0.6 + 0.4 * reveal
+  const reduced = useReducedMotion()
+  const [transition] = useSpring(
+    {
+      from: { scale: 0.87 },
+      scale: 1,
+      reset: expanded,
+      immediate: !!reduced,
+      config: { duration: 325 },
+    },
+    [detail, expanded, reduced],
+  )
   const glow = useBlockGlow(
     cue
       ? cue === 'offset'
@@ -573,46 +351,73 @@ export function MicrocolumnBlock({
       }}
       onPointerOut={() => clearPreview({ nodeId: node.id })}
     >
-      <RoundedBox args={[width, height, depth]} radius={0.05} smoothness={2}>
-        {expanded ? (
-          <meshBasicMaterial color="#142334" />
-        ) : (
-          <animated.meshStandardMaterial
-            color="#34556c"
-            emissive={cue ? toneColors[cue] : color}
-            emissiveIntensity={glow}
-            roughness={0.54}
-            metalness={0.16}
-          />
-        )}
-        {(selected || hovered) && (
-          <Edges color={selected ? '#92d9cb' : '#718b9f'} />
-        )}
-      </RoundedBox>
-      {expanded ? (
-        <group scale={[cutawayScale, cutawayScale, 1]}>
-          {detail === 'anatomy' ? (
-            <Anatomy
-              nodeId={node.id}
-              shells={shells}
-              radius={radius}
-              selected={shell}
-              channel={focus?.nodeId === node.id ? focus.channel : null}
-              cue={phase?.cutaways.get(node.id)}
-              edit={edit}
+      {expanded && detail === 'anatomy' ? (
+        <group rotation={[Math.PI / 2, 0, 0]}>
+          <mesh>
+            <cylinderGeometry args={[radius * 1.03, radius * 1.06, 0.32, 96]} />
+            <meshStandardMaterial
+              color="#162638"
+              roughness={0.5}
+              metalness={0.4}
+            />
+          </mesh>
+          <mesh position={[0, 0.16, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[radius * 0.99, radius * 0.014, 8, 96]} />
+            <meshStandardMaterial
+              color="#8193ac"
+              roughness={0.4}
+              metalness={0.6}
+            />
+          </mesh>
+        </group>
+      ) : (
+        <RoundedBox args={[width, height, depth]} radius={0.075} smoothness={2}>
+          {expanded ? (
+            <meshStandardMaterial
+              color="#152131"
+              metalness={0.3}
+              roughness={0.52}
             />
           ) : (
-            <Computation
-              nodeId={node.id}
-              kind={kind}
-              shells={shells}
-              radius={radius}
-              selected={shell}
-              select={(id) => select(node.id, id)}
-              phase={phase}
+            <animated.meshStandardMaterial
+              color="#2b4059"
+              emissive={cue ? toneColors[cue] : color}
+              emissiveIntensity={glow}
+              roughness={0.54}
+              metalness={0.16}
             />
           )}
-        </group>
+          {(selected || hovered) && (
+            <Edges color={selected ? '#92d9cb' : '#718b9f'} />
+          )}
+        </RoundedBox>
+      )}
+      {expanded ? (
+        <animated.group scale={transition.scale}>
+          <group scale={[cutawayScale, cutawayScale, cutawayScale]}>
+            {detail === 'anatomy' ? (
+              <ShellAssembly
+                nodeId={node.id}
+                shells={shells}
+                radius={radius}
+                selected={shell}
+                channel={focus?.nodeId === node.id ? focus.channel : null}
+                cue={phase?.cutaways.get(node.id)}
+                edit={edit}
+              />
+            ) : (
+              <Computation
+                nodeId={node.id}
+                kind={kind}
+                shells={shells}
+                radius={radius}
+                selected={shell}
+                select={(id) => select(node.id, id)}
+                phase={phase}
+              />
+            )}
+          </group>
+        </animated.group>
       ) : (
         <CompactGlyph kind={kind} width={width} height={height} color={color} />
       )}

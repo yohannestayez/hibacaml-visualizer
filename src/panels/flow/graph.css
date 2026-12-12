@@ -20,6 +20,9 @@
   justify-content: space-between;
   gap: 8px;
   border-bottom: 1px solid var(--border);
+  padding: 4px 12px 4px 18px;
+  min-height: 40px;
+  font-size: 12px;
 }
 
 .flow-tools {
@@ -35,20 +38,22 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: #0d151e;
+  background: #0c1118;
   overflow: hidden;
 }
 
 .flow-canvas .react-flow {
-  --xy-background-color: #0d151e;
+  --xy-background-color: #0c1118;
 }
 
 .flow-legend {
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 5px 8px;
   padding-block: 7px;
   border-top: 1px solid var(--border);
+  gap: 8px 6px;
+  justify-content: space-between;
+  padding: 12px 10px;
+  line-height: 1.2;
 }
 
 .flow-legend li {
@@ -77,16 +82,20 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  border: 1px solid #3b5164;
+  border: 1px solid #374657;
   border-radius: 6px;
-  background: #14212e;
+  background: #161f2b;
+  transition:
+    border-color 140ms,
+    background-color 140ms,
+    box-shadow 140ms;
   color: #e3ecf4;
   text-align: left;
 }
 
 .flow-card[data-expanded='true'] {
-  border-color: #40576b;
-  background: #111d28;
+  border-color: #2f4050;
+  background: #101922;
 }
 
 .flow-card[data-expanded='true'] .flow-card-heading {
@@ -105,9 +114,9 @@
 }
 
 .flow-card[data-active='true'] {
-  border-color: #48847e;
-  background: #193238;
-  color: #aaf0e5;
+  border-color: #3f9386;
+  background: #11312f;
+  color: #9aeee1;
 }
 
 .flow-card[data-trial-preview='true'] {
@@ -131,7 +140,11 @@
 
 .flow-card[data-selected='true'] {
   border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
+  outline: 1px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 1.5px var(--primary),
+    0 0 18px #69e4d01f;
 }
 
 .flow-card-heading {
@@ -151,7 +164,7 @@
   padding: 3px 8px;
   border-radius: 5px;
   text-align: inherit;
-  font: 600 13px/1.15 var(--font-sans);
+  font: 570 14px/1.15 var(--font-sans);
 }
 
 .flow-card-label > span,
@@ -163,7 +176,7 @@
 
 .flow-card-label small {
   color: #a1b2c4;
-  font: 10px/1.25 var(--font-sans);
+  font: 11px/1.25 var(--font-sans);
 }
 
 .flow-hover {
@@ -181,7 +194,7 @@
 .flow-card[data-kind='column'] .flow-card-label {
   align-items: center;
   padding: 0 3px;
-  font: 11px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 .flow-disclose {
@@ -198,8 +211,8 @@
 }
 
 .flow-disclose svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 
 .flow-card button:hover {
@@ -245,16 +258,11 @@
 
 .flow-card[data-cue] {
   border-color: var(--cue-color);
-  background: color-mix(in srgb, var(--cue-color) 9%, #14212e);
+  background: color-mix(in srgb, var(--cue-color) 9%, #161f2b);
 }
 
 .flow-card[data-cue='offset'] {
   border-style: dashed;
-}
-
-.flow-card[data-selected='true'] {
-  outline: 1px solid var(--primary);
-  outline-offset: 2px;
 }
 
 .flow-pulses {
@@ -264,4 +272,30 @@
   height: 1px;
   overflow: visible;
   pointer-events: none;
+}
+
+.flow-card[data-kind='operation'] {
+  border-inline-start: 3px solid var(--node-accent, #657c94);
+}
+.flow-card[data-active='true'] .flow-disclose {
+  color: var(--primary);
+}
+.flow-disclose:hover {
+  color: var(--primary);
+}
+.flow-card-label > span:first-child {
+  letter-spacing: -0.015em;
+}
+
+.flow-card-label:focus-visible {
+  outline-width: 2px;
+}
+.flow-card[data-hovered='true'] .flow-card-label {
+  color: #fff;
+}
+.flow-card[data-kind='operation'] .flow-card-label {
+  padding-inline: 6px;
+}
+.flow-card[data-kind='operation'] .flow-card-label small {
+  line-height: 1.15;
 }

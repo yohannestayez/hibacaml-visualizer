@@ -6,7 +6,7 @@ const desktop =
   window.matchMedia('(min-width: 1024px)').matches
 export const workspaceStore = createWorkspaceStore({
   leftOpen: desktop,
-  rightOpen: desktop,
+  rightOpen: false,
 })
 
 export function useWorkspace<T>(

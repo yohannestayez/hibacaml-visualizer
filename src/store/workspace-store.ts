@@ -185,6 +185,18 @@ function pauseForInspection(state: WorkspaceState, changed: boolean) {
     : {}
 }
 
+// Selection opens the dock on desktop. Touch users can keep navigating
+// the model with the Inspector drawer closed.
+function inspectSelection(state: WorkspaceState) {
+  if (state.panels.rightOpen || state.tour) return {}
+  if (
+    typeof window !== 'undefined' &&
+    !window.matchMedia('(min-width: 1024px)').matches
+  )
+    return {}
+  return { panels: { ...state.panels, rightOpen: true } }
+}
+
 function enterTourCue(
   state: WorkspaceState,
   position: Pick<Tour, 'stops' | 'index' | 'cueIndex' | 'desktop'>,
@@ -206,7 +218,7 @@ function enterTourCue(
     },
     panels: {
       leftOpen: position.desktop,
-      rightOpen: position.desktop || !!cue.inspector,
+      rightOpen: !cue.weights && (position.desktop || !!cue.inspector),
     },
     view,
     selectedNodeId: cue.selectedNodeId,
@@ -214,7 +226,11 @@ function enterTourCue(
     microcolumn: cue.microcolumn ?? null,
     focusRequest: cue.focus,
     weightTarget: cue.weights
-      ? { ...cue.weights, tourStopId: position.stops[position.index].id }
+      ? {
+          ...cue.weights,
+          restoreInspector: position.desktop,
+          tourStopId: position.stops[position.index].id,
+        }
       : null,
     trainingDetail: cue.detail ? { ...cue.detail, playing: false } : null,
     timeline: {
@@ -226,7 +242,7 @@ function enterTourCue(
 }
 
 export function createWorkspaceStore(
-  panels: Panels = { leftOpen: true, rightOpen: true },
+  panels: Panels = { leftOpen: true, rightOpen: false },
 ) {
   const timeline: Timeline = { position: 0, isPlaying: false, speed: 1 }
   let tourRevision = 0
@@ -245,7 +261,21 @@ export function createWorkspaceStore(
     timeline,
     panels,
     weightTarget: null,
-    setWeightTarget: (weightTarget) => set({ weightTarget }),
+    setWeightTarget: (weightTarget) =>
+      set((state) => {
+        if (state.weightTarget && weightTarget) return { weightTarget }
+        const restoreInspector =
+          state.panels.rightOpen || !!state.weightTarget?.restoreInspector
+        return {
+          weightTarget: weightTarget
+            ? { ...weightTarget, restoreInspector }
+            : null,
+          panels: {
+            ...state.panels,
+            rightOpen: !weightTarget && restoreInspector,
+          },
+        }
+      }),
     tour: null,
     openTrainingDetail: (id) => {
       const state = get()
@@ -295,7 +325,7 @@ export function createWorkspaceStore(
         },
       })
     },
-    inspectTrainingTarget: ({ nodeId, shell }) => {
+    inspectTrainingTarget: ({ nodeId, shell, slot }) => {
       const { graph, mode, timeline, trainingDetail } = get()
       if (mode !== 'training') return
       const node = graph?.nodes.find(({ id }) => id === nodeId)
@@ -304,6 +334,11 @@ export function createWorkspaceStore(
         ({ id }) => id === node.group,
       )
       if (!column) return
+      const slice = microcolumnShells(node).find((entry) => entry.id === shell)
+      const channel =
+        slice && slot !== undefined && slot >= 0 && slot < slice.width
+          ? slice.start + slot
+          : null
       set({
         ...leaveTour(get()),
         weightTarget: null,
@@ -313,7 +348,7 @@ export function createWorkspaceStore(
         focusRequest: { kind: 'node', nodeId },
         microcolumn:
           shell && microcolumnKind(node.visual)
-            ? { nodeId, shell, detail: 'anatomy', channel: null }
+            ? { nodeId, shell, detail: 'anatomy', channel }
             : null,
         timeline: { ...timeline, isPlaying: false },
         trainingDetail: trainingDetail && { ...trainingDetail, playing: false },
@@ -430,6 +465,7 @@ export function createWorkspaceStore(
       if (view.kind === 'column' && view.columnId === id) return
       set({
         ...leaveTour(get()),
+        ...inspectSelection(get()),
         weightTarget: null,
         view: { kind: 'column', columnId: id },
         selectedNodeId: id,
@@ -447,6 +483,7 @@ export function createWorkspaceStore(
       if (!node || !microcolumnKind(node.visual)) return
       const closing = microcolumn?.nodeId === id
       set({
+        ...(!closing && inspectSelection(get())),
         ...leaveTour(get()),
         weightTarget: null,
         selectedNodeId: id,
@@ -478,6 +515,7 @@ export function createWorkspaceStore(
             state,
             open.shell !== shell || open.channel !== null,
           ),
+          ...inspectSelection(state),
           weightTarget: null,
           microcolumn: { ...open, shell, channel: null },
           selectedNodeId: id,
@@ -495,6 +533,7 @@ export function createWorkspaceStore(
           get(),
           microcolumn.shell !== shell || microcolumn.channel !== channel,
         ),
+        ...(!weightTarget && inspectSelection(get())),
         weightTarget:
           weightTarget?.kind === 'neuron' && weightTarget.nodeId === id
             ? weightTarget
@@ -513,6 +552,9 @@ export function createWorkspaceStore(
       if (id === null || state.graph?.nodes.some((node) => node.id === id))
         set({
           ...pauseForInspection(state, state.selectedNodeId !== id),
+          ...(id &&
+            id !== state.weightTarget?.nodeId &&
+            inspectSelection(state)),
           weightTarget:
             state.weightTarget?.nodeId === id ? state.weightTarget : null,
           selectedNodeId: id,
@@ -542,6 +584,7 @@ export function createWorkspaceStore(
           ...(mode === 'training' && state.training
             ? {
                 view: { kind: 'network' },
+                ...inspectSelection(state),
                 weightTarget: null,
                 microcolumn: null,
                 selectedNodeId: 'teacher',
@@ -556,7 +599,7 @@ export function createWorkspaceStore(
     setPanelOpen: (panel, open) =>
       set((state) => ({
         panels: { ...state.panels, [panel]: open },
-        ...(panel === 'rightOpen' && !open && !state.tour
+        ...(panel === 'rightOpen' && !open && !state.tour && !state.weightTarget
           ? { trainingDetail: null }
           : {}),
       })),

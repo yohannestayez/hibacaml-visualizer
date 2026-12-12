@@ -51,6 +51,12 @@ export const FlowCard = memo(function FlowCard({
   const selectShell = useWorkspace((state) => state.selectShell)
   const preview = useWorkspace((state) => state.previewTarget)
   const clear = useWorkspace((state) => state.clearPreview)
+  const compactName = label
+    .replace('Class probabilities', 'Probabilities')
+    .replace('Composer correction', 'Composer')
+    .replace('K₁ · First kernel stage', 'K₁ · First stage')
+    .replace('K₂ · Final kernel stage', 'K₂ · Final stage')
+    .replace('L · Lateral refinement', 'L · Refinement')
   const name = item.kind === 'column' ? `Column ${label}` : label
   const accessibleName =
     item.kind === 'column'
@@ -121,7 +127,7 @@ export const FlowCard = memo(function FlowCard({
               previewAddress && clear({ ...previewAddress, source: 'keyboard' })
             }
           >
-            <span>{label}</span>
+            <span title={label}>{compactName}</span>
             {item.detail && (
               <>
                 <small aria-hidden="true">
@@ -137,7 +143,7 @@ export const FlowCard = memo(function FlowCard({
           </button>
         ) : (
           <span className="flow-card-label">
-            <span>{label}</span>
+            <span title={label}>{compactName}</span>
             {item.detail && (
               <small>
                 <MathProse content={item.detail} />

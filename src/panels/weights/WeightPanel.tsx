@@ -30,7 +30,7 @@ export default function WeightPanel({
   focus: MicrocolumnFocus & { channel: number }
   onClose: () => void
 }) {
-  const { main, detail, at } = useTraining()
+  const { context, at } = useTraining()
   const [family, setFamily] = useState<WeightFamily>('incoming')
   const [showChange, setShowChange] = useState(false)
   const [input, setInput] = useState(0)
@@ -57,17 +57,10 @@ export default function WeightPanel({
     after: after[activeFamily],
   }))
   const column = columns[selected.column]
-  const trial = detail && main?.event.chapter === 'teacher'
   const changed = column.before.some(
     (value, index) => value !== column.after[index],
   )
-  const status = trial
-    ? 'Trial copy'
-    : detail
-      ? 'Event replay'
-      : at
-        ? 'Live training example'
-        : 'Starting checkpoint'
+  const status = context?.scope ?? 'Starting checkpoint'
   const partner = sample.partner
 
   return (
@@ -110,9 +103,36 @@ export default function WeightPanel({
           </Button>
         </div>
       )}
+      <Readout
+        title={sample.features[current].label}
+        note={
+          changed
+            ? 'Weights changed at this event'
+            : 'No change to this vector at this event'
+        }
+      >
+        <Readings
+          label={
+            activeFamily === 'incoming' ? 'Incoming weight' : 'Recurrent weight'
+          }
+          before={column.before[current]}
+          after={column.after[current]}
+        />
+        <Readings label="Bias" before={before.bias} after={after.bias} />
+        <Readings
+          label="Log precision"
+          before={before.logPrecision}
+          after={after.logPrecision}
+        />
+        <Readings
+          label="Precision gate"
+          before={precisionGate(before.logPrecision)}
+          after={precisionGate(after.logPrecision)}
+        />
+      </Readout>
       <p className="weights-context">
         {activeFamily === 'recurrent'
-          ? 'Features from this shell’s own latent state.'
+          ? 'These weights read this shell’s own latent state during predictive-coding settling. The illustrated feedforward pass starts at zero, so this term contributes zero. Each sample starts fresh.'
           : mode === 'bridge'
             ? 'Representative features of the input token.'
             : mode === 'lateral'
@@ -163,33 +183,6 @@ export default function WeightPanel({
           onPreview={setInput}
         />
       </div>
-      <Readout
-        title={sample.features[current].label}
-        note={
-          changed
-            ? 'Weights changed at this event'
-            : 'No change to this vector at this event'
-        }
-      >
-        <Readings
-          label={
-            activeFamily === 'incoming' ? 'Incoming weight' : 'Recurrent weight'
-          }
-          before={column.before[current]}
-          after={column.after[current]}
-        />
-        <Readings label="Bias" before={before.bias} after={after.bias} />
-        <Readings
-          label="Log precision"
-          before={before.logPrecision}
-          after={after.logPrecision}
-        />
-        <Readings
-          label="Precision gate"
-          before={precisionGate(before.logPrecision)}
-          after={precisionGate(after.logPrecision)}
-        />
-      </Readout>
       {partner && (
         <Button
           type="button"

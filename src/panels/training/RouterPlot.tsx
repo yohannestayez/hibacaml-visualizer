@@ -5,7 +5,8 @@ import type {
   routeSample,
 } from '@/data/training/router'
 
-const palette = ['#83eee0', '#f2bc73', '#c6abff']
+import { palette as colors } from '@/scene/materials/palette'
+const palette = [colors.cyan, colors.amber, colors.violet]
 const x = (p: Point) => 16 + p[0] * 28
 const y = (p: Point) => 133 - p[1] * 22
 
@@ -31,6 +32,14 @@ export function RouterPlot({
               : 'Centroids grouped by saved support'
         }
       >
+        {[26, 52, 78, 104, 130].map((y) => (
+          <path
+            key={y}
+            d={`M 12 ${y} H 230`}
+            stroke="#273241"
+            strokeDasharray="2 4"
+          />
+        ))}
         <path d="M 12 10 V 136 H 230" fill="none" stroke="#47586e" />
         {cluster ? (
           <>
@@ -56,7 +65,14 @@ export function RouterPlot({
                       opacity=".34"
                     />
                   )}
-                  <circle cx={x(p)} cy={y(p)} r="3" fill={color} />
+                  <circle
+                    cx={x(p)}
+                    cy={y(p)}
+                    r="3.4"
+                    stroke="#0b0f15"
+                    strokeWidth=".75"
+                    fill={color}
+                  />
                 </g>
               )
             })}
@@ -66,6 +82,7 @@ export function RouterPlot({
                 x={x(point) - 4}
                 y={y(point) - 4}
                 width="8"
+                rx="1.5"
                 height="8"
                 fill={palette[index % palette.length]}
                 stroke="#fff"
@@ -81,6 +98,7 @@ export function RouterPlot({
                   x={x(point) - 4}
                   y={y(point) - 4}
                   width="8"
+                  rx="1.5"
                   height="8"
                   fill={palette[group % palette.length]}
                 />
@@ -103,8 +121,15 @@ export function RouterPlot({
                       y1={y(best.adjusted)}
                       x2={x(decision.sample)}
                       y2={y(decision.sample)}
-                      stroke="#e4edf5"
+                      stroke={
+                        entry === decision.winner.entry
+                          ? colors.cyan
+                          : '#97a6ba'
+                      }
                       strokeDasharray="3 4"
+                      strokeWidth={
+                        entry === decision.winner.entry ? 1.85 : 0.85
+                      }
                     />
                   </g>
                 ))}

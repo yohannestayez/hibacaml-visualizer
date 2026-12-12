@@ -32,7 +32,7 @@ import { FlowPulses } from './FlowPulses'
 
 const nodesByType = { architecture: FlowCard }
 const edgesByType = { connection: FlowConnection }
-const fitOptions: FitViewOptions = { padding: 0.1, maxZoom: 1 }
+const fitOptions: FitViewOptions = { padding: 0.055, maxZoom: 1.1 }
 const viewportCache = new WeakMap<Graph, Map<string, Viewport>>()
 
 function cachedViews(graph: Graph) {
@@ -204,7 +204,7 @@ function Viewport({
           zoomOnDoubleClick={false}
           preventScrolling
         >
-          <Background gap={18} size={1} color="#273848" />
+          <Background gap={18} size={1} color="#222e3c" />
           {phase && !reduced && <FlowPulses phase={phase} edges={edges} />}
         </ReactFlow>
       </div>
